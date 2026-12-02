@@ -1,7 +1,7 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY package*.json ./
-RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+COPY package.json package-lock.json ./
+RUN npm ci
 COPY --chown=node:node . .
 RUN chown -R node:node /app
 USER node
