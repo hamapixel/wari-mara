@@ -2,7 +2,7 @@ export type Admin={name:string}
 export type AdminSession={admin:Admin|null;csrf_token:string;configured?:boolean}
 export type Stats={customers:number;organizations:number;verified:number;unverified:number;disabled:number}
 export type Customer={id:string;name:string;phone:string;activity:string;kind:string;verified:boolean;review:ReviewStatus;mfa:boolean;enabled:boolean;date:string}
-export type Organization={id:string;name:string;kind:string;founder:string;members:number;access:string;date:string}
+export type Organization={id:string;name:string;kind:string;founder:string;members:number;access:string;plan?:string|null;ends_at?:string|null;date:string}
 export type Event={id:string;action:string;actor:string|null;date:string;target:string|null;reason:string}
 export type Page<T>={items:T[];total:number;page:number;pages:number}
 export class PlatformError extends Error {

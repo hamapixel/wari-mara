@@ -15,7 +15,7 @@ from .security import admin_session
 from .models import PlatformEvent, CustomerReview, NotificationRead, AdminPreference, PlatformSettings
 from .views import protected, event, paginate
 
-NOTIFY = ("customer.registered","login.denied","customer.suspended","customer.reactivated","mfa.rotated","review.approved","review.rejected","review.pending")
+NOTIFY = ("customer.registered","login.denied","customer.suspended","customer.reactivated","mfa.rotated","review.approved","review.rejected","review.pending","cash.collected","subscription.activated","cash.refunded","trial.granted","subscription.day7","subscription.day1","subscription.expired")
 
 def mutation(fn):
     @never_cache

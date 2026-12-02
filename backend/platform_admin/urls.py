@@ -1,6 +1,20 @@
 from django.urls import path
 from . import views, final_views
+from subscriptions import views as billing, final_views as billing_final
 urlpatterns=[
+    path("billing/policy/",billing_final.policy),
+    path("billing/policy/save/",billing_final.save_policy),
+    path("billing/trial/grant/",billing_final.grant_trial),
+    path("billing/report/",billing_final.report),
+    path("billing/receipts/<uuid:receipt_id>/refund/",billing_final.refund),
+    path("billing/overview/",billing.overview),
+    path("billing/plans/",billing.plans),
+    path("billing/plans/create/",billing.save_plan),
+    path("billing/plans/<uuid:plan_id>/",billing.save_plan),
+    path("billing/receipts/",billing.receipts),
+    path("billing/receipts/collect/",billing.collect),
+    path("billing/receipts/<uuid:receipt_id>/",billing.receipt_detail),
+    path("billing/receipts/<uuid:receipt_id>/activate/",billing.activate),
     path("customers/<uuid:user_id>/review/",final_views.review),
     path("notifications/",final_views.notifications),
     path("notifications/count/",final_views.notification_count),

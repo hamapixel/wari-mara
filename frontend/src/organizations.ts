@@ -1,5 +1,5 @@
 import { fetchSession } from './auth'
-export type Organization = {id:string;name:string;kind:'independent'|'owner';founder:boolean;permissions:string[];access:'pending'}
+export type Organization = {id:string;name:string;kind:'independent'|'owner';founder:boolean;permissions:string[];access:'pending'|'active'|'expired'|'blocked'|'trial';plan?:string|null;ends_at?:string|null}
 export type Role = {id:string;name:string;permissions:string[]}
 export type Member = {id:string;name:string;phone:string|null;role_id:string|null;founder:boolean;active:boolean}
 export type Invitation = {id:string;phone:string;role_id:string;expires_at:string;consumed:boolean}

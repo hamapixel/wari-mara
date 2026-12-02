@@ -4,6 +4,7 @@ import {ArrowLeft,Building2,UsersRound,ShieldCheck,CheckCircle2,UserX,RefreshCw}
 import {platformRequest,PlatformError} from './platform'
 import type {CustomerDetail,OrganizationDetail} from './platform'
 import { CustomerReviewPanel,eventLabel } from './PlatformExtras'
+import { accessLabel } from './BillingPanel'
 
 const date=(v:string)=>new Date(v).toLocaleString('fr-FR',{timeZone:'Africa/Bamako'})
 const label=(v:string)=>v==='owner'?'Propriétaire':'Agent indépendant'
@@ -55,13 +56,13 @@ export function PlatformDetail({kind,id,onBack,onExpired}:{kind:'customers'|'org
     {error&&<div className="auth-feedback error" role="alert">{error}</div>}
     {success&&<div className="auth-feedback success" role="status">{success}</div>}
     {loading?<div className="pa-card" role="status">Chargement de la fiche…</div>:data&&<>
-      <section className="pa-hero"><div><p>{c?'Fiche client':'Fiche organisation'}</p><h2>{c?c.customer.name||'Client':o?.name}</h2><span>{c?c.customer.activity:'Abonnement en attente'}</span></div><div className="pa-hero-emblem">{c?<UsersRound size={40}/>:<Building2 size={40}/>}</div></section>
+      <section className="pa-hero"><div><p>{c?'Fiche client':'Fiche organisation'}</p><h2>{c?c.customer.name||'Client':o?.name}</h2><span>{c?c.customer.activity:accessLabel(o?.access||'pending')}</span></div><div className="pa-hero-emblem">{c?<UsersRound size={40}/>:<Building2 size={40}/>}</div></section>
       <section className="pa-card"><div className="pa-list-head"><h2>Informations générales</h2><ShieldCheck size={21}/></div><dl className="pa-detail-grid">{entries.map(([key,value])=><div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl></section>
       {c&&<section className="pa-card"><div className="pa-list-head"><div><h2>Accès au compte</h2><p>{c.customer.enabled?'Le client peut se connecter.':'Le client ne peut pas se connecter.'}</p></div><span className={'pa-state '+(c.customer.enabled?'enabled':'disabled')}>{c.customer.enabled?'Autorisé':'Suspendu'}</span></div>
       {!confirm?<button className={c.customer.enabled?'pa-danger-button':'auth-primary'} disabled={busy} onClick={()=>setConfirm(true)}>{c.customer.enabled?<><UserX size={18}/> Suspendre le compte</>:<><CheckCircle2 size={18}/> Réactiver le compte</>}</button>:<form className="auth-form pa-confirm" onSubmit={update}><strong>{c.customer.enabled?'Confirmer la suspension':'Confirmer la réactivation'}</strong><p>{c.customer.enabled?'Le client sera déconnecté et ses anciennes sessions ne pourront pas être réutilisées.':'Le client pourra se connecter de nouveau. Les anciennes sessions restent invalides.'}</p><label>Motif obligatoire<textarea value={reason} onChange={e=>setReason(e.target.value)} maxLength={240} required disabled={busy} rows={3} placeholder="Indiquez le motif administratif…"/></label><div className="pa-confirm-actions"><button type="button" className="org-outline" disabled={busy} onClick={()=>{setConfirm(false);setReason('')}}>Annuler</button><button className={c.customer.enabled?'pa-danger-button':'auth-primary'} disabled={busy||!reason.trim()}>{busy?'Enregistrement…':'Confirmer'}</button></div></form>}</section>}
       {c&&<CustomerReviewPanel key={c.customer.id} detail={c} onChanged={()=>setRevision(v=>v+1)} onExpired={onExpired}/>}
       {c&&<section className="pa-card"><h2>Historique administratif</h2>{c.events.length?c.events.map((event,i)=><div className="pa-row" key={event.date+i}><div><strong>{eventLabel(event.action)}</strong><small>{event.reason}</small></div><small>{date(event.date)}</small></div>):<p>Aucune modification administrative.</p>}</section>}
-      {o&&<section className="pa-card pa-note"><ShieldCheck size={24}/><div><h2>Abonnement indépendant du compte</h2><p>L’autorisation de connexion du fondateur ne vaut pas activation de l’abonnement. Les encaissements seront gérés en P05.</p></div></section>}
+      {o&&<section className="pa-card pa-note"><ShieldCheck size={24}/><div><h2>Abonnement indépendant du compte</h2><p>{o.plan?o.plan+" · Échéance : "+(o.ends_at?date(o.ends_at):"—"):"Aucune formule activée."}</p><p>L’autorisation de connexion du fondateur ne vaut pas activation de l’abonnement. Les encaissements sont gérés dans le module Abonnements.</p></div></section>}
     </>}
   </div>
 }

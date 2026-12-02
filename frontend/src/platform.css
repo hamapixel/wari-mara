@@ -88,3 +88,76 @@
 @media(min-width:1024px){.pa-detail{max-width:1200px;width:100%;margin-inline:auto}.pa-detail-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.pa-detail .pa-hero{min-height:140px}}
 @media(max-width:540px){.pa-header .pa-brand img{width:32px;height:32px}.pa-header .pa-brand strong{font-size:20px}.pa-header .pa-brand small{display:none}.pa-header .pa-icon{width:36px;height:40px}.pa-nav button{font-size:10px}.pa-detail .pa-danger-button,.pa-detail .pa-compact-button{width:100%}.pa-theme-options button{padding:8px 4px}.pa-filter{max-width:none}}
 @media(max-width:340px){.pa-header{gap:4px}.pa-header .pa-brand{gap:4px}.pa-header .pa-brand strong{font-size:17px}.pa-header .pa-icon{width:33px}}
+
+.billing-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:#e1ece6;border-radius:13px;padding:5px}.billing-tabs button{border:0;background:transparent;color:#526678;font-size:13px;font-weight:550;min-height:44px;border-radius:10px;overflow-wrap:anywhere}.billing-tabs button[aria-pressed=true]{background:#fff;color:#087e5c}.pa-dark .billing-tabs{background:#203a33}.pa-dark .billing-tabs button{color:#bbd4ca}.pa-dark .billing-tabs button[aria-pressed=true]{background:#245147;color:#d7f5e7}.billing-no-print{display:grid;gap:10px}.billing-print h2{display:flex;align-items:center;gap:8px}.billing-panel .pa-row strong{overflow-wrap:anywhere}.billing-panel .pa-labels{align-items:center}.pa-nav{grid-template-columns:repeat(6,minmax(0,1fr))}@media(max-width:540px){.pa-nav button{font-size:9px;gap:3px}.pa-nav button svg{width:19px}.billing-tabs button{font-size:11px}}
+
+
+/* Dedicated receipt preview — same app, no popup, document-only printing. */
+.billing-preview{max-width:850px!important;width:100%}
+.receipt-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.receipt-toolbar .auth-primary{width:auto;min-height:44px;padding:10px 17px}
+.receipt-intro h2{font-size:21px;font-weight:600;outline:none}.receipt-intro p{font-size:13px;color:#526678;margin-top:5px}
+.pa-dark .receipt-intro p{color:#b9d1c9}
+.billing-print{width:100%;max-width:730px;margin-inline:auto;display:grid;gap:18px;padding:clamp(17px,4vw,32px);background:#fff;color:#102c43;border:1px solid #dce8e2;border-radius:18px;box-shadow:0 8px 30px #064e3b12;color-scheme:light;overflow-wrap:anywhere}
+.receipt-document-head,.receipt-brand,.receipt-doc-type,.receipt-amount,.receipt-period-head{display:flex;align-items:center;gap:10px}
+.receipt-document-head,.receipt-amount,.receipt-period-head{justify-content:space-between}
+.receipt-document-head{padding-bottom:15px;border-bottom:2px solid #087e5c;flex-wrap:wrap}
+.receipt-brand img{flex-shrink:0}.receipt-brand strong{font-size:24px;font-weight:600;letter-spacing:-.5px;color:#064e3b}.receipt-brand strong span{color:#a56b00}.receipt-brand small{font-size:11px;color:#526678}
+.receipt-doc-type{color:#064e3b;font-weight:550;font-size:14px}.receipt-reference{display:grid;gap:3px;color:#526678;font-size:11px}.receipt-reference strong{font-size:12px;color:#102c43;font-weight:500;overflow-wrap:anywhere}
+.receipt-amount{padding:17px;border:1px solid #b9dfcc;border-radius:14px;background:#edf8f2;color:#064e3b}.receipt-amount span{font-size:12px}.receipt-amount strong{display:block;font-weight:600;font-size:clamp(24px,5vw,34px);line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.receipt-amount svg{flex-shrink:0}
+.receipt-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 16px;margin:0}.receipt-fields>div{min-width:0;border-bottom:1px solid #e1e9e5;padding:5px 0 10px}.receipt-fields dt{color:#526678;font-size:11px;margin-bottom:4px}.receipt-fields dd{margin:0;font-size:14px;font-weight:550;overflow-wrap:anywhere}
+.receipt-period{border:1px solid #dce8e2;border-radius:13px;padding:12px;display:grid;gap:12px}.receipt-period-head{flex-wrap:wrap}.receipt-period-head h3{display:flex;gap:6px;align-items:center;font-weight:550;font-size:14px}.receipt-period-head span{font-size:11px;padding:5px 8px;border-radius:7px}.receipt-activated{background:#e1f4eb;color:#065c40}.receipt-pending{background:#fff1da;color:#925000}.receipt-period p{font-size:12px;color:#526678}.receipt-footer{border-top:1px solid #dce8e2;padding-top:12px;text-align:center;display:grid;gap:4px}.receipt-footer strong{font-size:13px;color:#064e3b}.receipt-footer small{font-size:11px;color:#526678}
+@media(max-width:540px){.receipt-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:7px}.receipt-toolbar button{font-size:12px;padding:8px;min-width:0;width:100%!important}.receipt-toolbar svg{width:16px}.billing-print{gap:14px}.receipt-brand img{width:38px;height:38px}.receipt-brand strong{font-size:21px}.receipt-fields{gap:8px 12px}.receipt-fields dd{font-size:13px}.receipt-document-head{gap:8px}.receipt-doc-type{font-size:12px}}
+@media(max-width:340px){.receipt-toolbar,.receipt-fields{grid-template-columns:1fr}}
+@media print{
+ @page{margin:12mm}
+ html:has(.billing-print),body:has(.billing-print){margin:0!important;padding:0!important;background:#fff!important;color:#111!important;min-height:0!important;height:auto!important;overflow:visible!important}
+ body:has(.billing-print) #root,body:has(.billing-print) .pa-shell,body:has(.billing-print) .pa-main,body:has(.billing-print) .billing-preview{display:block!important;position:static!important;margin:0!important;padding:0!important;width:100%!important;max-width:none!important;min-height:0!important;height:auto!important;overflow:visible!important;background:#fff!important}
+ body:has(.billing-print) .pa-shell>*:not(.pa-main),body:has(.billing-print) .pa-main>*:not(.billing-preview),body:has(.billing-print) .billing-preview>*:not(.billing-print){display:none!important}
+ body:has(.billing-print) .billing-print{width:100%;max-width:none;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;gap:10px;color:#102c43;background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .receipt-document-head,.receipt-amount,.receipt-fields>div,.receipt-period,.receipt-footer{break-inside:avoid}
+ .receipt-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 14px}
+ .receipt-fields dd{font-size:11pt}.receipt-amount strong{font-size:24pt}
+}
+
+.billing-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}.billing-check{display:flex!important;align-items:center;gap:9px}.billing-check input[type=checkbox]{width:19px;height:19px;min-height:0;accent-color:#087e5c;flex-shrink:0}.billing-report-table{overflow-x:auto}.billing-report-table table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}.billing-report-table th,.billing-report-table td{padding:9px 5px;border-bottom:1px solid #dce8e2;text-align:right;white-space:nowrap}.billing-report-table th:first-child,.billing-report-table td:first-child{text-align:left}.billing-report-table tfoot{font-weight:600}.pa-dark .billing-report-document:not(.billing-print) .receipt-brand strong{color:#c3f1df}.pa-dark .billing-report-document:not(.billing-print) .receipt-fields dd{color:#edf8f3}.pa-card .auth-form select{min-height:44px;border:1px solid #d4e0da;border-radius:11px;padding:8px;background:transparent;font:inherit;color:inherit}.client-billing,.client-billing-preview{display:grid;gap:14px}.org-tabs:has(button:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}.org-tabs:has(button:nth-child(4)) button{font-size:12px;gap:4px}.client-billing-preview .billing-print{max-width:730px}.client-billing .org-card h2,.pa-card h2{overflow-wrap:anywhere}.client-billing .org-card h2 svg,.pa-card h2 svg{display:inline;vertical-align:middle}
+@media(max-width:540px){.org-tabs:has(button:nth-child(4)) button{flex-direction:column;font-size:10px;gap:3px}.billing-tabs button{font-size:10px;padding:4px}.billing-report-table th,.billing-report-table td{font-size:10px;padding:7px 3px}}
+@media print{body:has(.client-billing-preview .billing-print) .org-page,body:has(.client-billing-preview .billing-print) .org-main,body:has(.client-billing-preview .billing-print) .client-billing-preview{display:block!important;margin:0!important;padding:0!important;width:100%!important;max-width:none!important;background:white!important}body:has(.client-billing-preview .billing-print) .org-page>*:not(.org-main),body:has(.client-billing-preview .billing-print) .org-main>*:not(.client-billing-preview),body:has(.client-billing-preview .billing-print) .client-billing-preview>*:not(.billing-print){display:none!important}.billing-report-table{overflow:visible}.billing-report-table thead{display:table-header-group}.billing-report-table tr{break-inside:avoid}.billing-report-table tfoot{display:table-row-group}}
+
+/* Human-readable receipt number, identical on screen and paper. */
+.receipt-reference{justify-self:start;gap:4px;padding:9px 13px;border:1px solid #dce8e2;border-radius:10px;background:#f6faf8;max-width:100%;min-width:0}.receipt-reference strong{font-size:clamp(14px,4vw,18px);font-weight:650;letter-spacing:.025em;color:#064e3b;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.billing-reference-label{font-variant-numeric:tabular-nums;font-weight:550;letter-spacing:.015em;color:#087e5c!important}.pa-dark .billing-reference-label{color:#b6ead5!important}
+
+.plan-cards,.plan-quota-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.plan-card,.plan-quota{display:grid;gap:10px;min-width:0;background:#f8fbf9;border:1px solid #dce8e2;border-radius:14px;padding:14px}.plan-card h3{font-size:17px;font-weight:600;overflow-wrap:anywhere}.plan-kind{font-size:12px;color:#526678}.plan-price{font-size:clamp(18px,2.4vw,25px);font-weight:600;color:#064e3b;overflow-wrap:anywhere}.plan-price small{font-size:11px;font-weight:400}.plan-resources{display:grid;gap:8px}.plan-resources>div,.plan-quota>div:first-child{display:flex;align-items:center;gap:8px;font-size:12px}.plan-resources strong{margin-left:auto;font-weight:550}.plan-resources svg,.plan-quota svg{color:#087e5c;flex-shrink:0}.plan-card button{justify-content:center}.plan-step{font-size:14px;font-weight:600;color:#087e5c;border-top:1px solid #dce8e2;padding-top:13px}.plan-type-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.plan-type-options button,.plan-presets button{display:grid;justify-items:center;gap:5px;background:white;border:1px solid #dce8e2;border-radius:12px;color:#102c43;padding:12px;text-align:center;min-height:44px;font-size:13px;overflow-wrap:anywhere}.plan-type-options button[aria-pressed=true],.plan-presets button[aria-pressed=true]{background:#e1f4eb;color:#065c40;border-color:#88c9ad}.plan-type-options small{font-size:11px}.plan-presets{display:flex;flex-wrap:wrap;gap:6px}.plan-presets button{flex:1;min-width:75px;padding:8px;font-size:12px}.plan-free{display:flex;gap:12px;align-items:center;padding:14px;border:1px solid #b9dfcc;border-radius:12px;color:#064e3b;background:#eaf7f0}.plan-stepper{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;align-items:center;gap:4px}.plan-stepper button{min-height:42px;border:1px solid #dce8e2;border-radius:9px;background:#fff;display:grid;place-items:center}.plan-stepper input{min-width:0;text-align:center;padding:4px!important;appearance:textfield}.plan-stepper input::-webkit-inner-spin-button,.plan-stepper input::-webkit-outer-spin-button{appearance:none}.pa-dark .plan-card,.pa-dark .plan-quota,.pa-dark .plan-type-options button,.pa-dark .plan-presets button,.pa-dark .plan-stepper button{background:#203a33;border-color:#36534a;color:#edf8f3}.pa-dark .plan-type-options button[aria-pressed=true],.pa-dark .plan-presets button[aria-pressed=true],.pa-dark .plan-free{background:#245147;color:#d7f5e7;border-color:#4c8974}.pa-dark .plan-price,.pa-dark .plan-step,.pa-dark .plan-resources svg,.pa-dark .plan-quota svg{color:#81dfb7}.pa-dark .plan-step{border-color:#36534a}.pa-dark .plan-kind{color:#b9d1c9}@media(max-width:900px){.plan-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.plan-cards,.plan-quota-grid{grid-template-columns:1fr}.plan-type-options button{padding:9px}.plan-stepper{grid-template-columns:44px minmax(0,1fr) 44px}}
+
+/* P05 final polish: dedicated editor, readable trial field, equal offer cards. */
+.plan-editor-page{max-width:950px!important;min-width:0}
+.plan-page-toolbar{display:flex;align-items:center;justify-content:flex-start}
+.plan-page-toolbar button{min-height:44px}
+.plan-page-heading{display:grid;gap:5px}
+.plan-page-heading h2{font-size:clamp(21px,3vw,27px);font-weight:600;letter-spacing:-.4px;overflow-wrap:anywhere}
+.plan-page-heading p{font-size:13px;color:#526678;overflow-wrap:anywhere}
+.plan-editor-surface{padding:clamp(14px,2.5vw,24px)}
+.plan-editor-surface .plan-editor{padding:0;background:transparent;border:0;border-radius:0;min-width:0}
+.plan-editor-surface .plan-step:first-child{border-top:0;padding-top:0}
+.plan-editor-surface .plan-editor input:not([type=checkbox]){max-width:100%;min-width:0}
+.trial-policy-form .trial-plan-field{display:grid;gap:7px;width:100%;min-width:0}
+.pa-card .trial-policy-form .trial-plan-field select{display:block;width:100%;min-width:0;max-width:100%;min-height:48px;padding:10px 13px;border:1px solid #d4e0da;border-radius:12px;background:#f8fbf9;color:#102c43;font-size:16px}
+.trial-plan-field select:focus-visible{outline:2px solid #07966c;outline-offset:2px}
+.trial-plan-field small{font-size:12px}
+.trial-plan-field select:disabled{opacity:.6;cursor:not-allowed}
+.plan-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));grid-auto-rows:1fr;align-items:stretch}
+.plan-card{display:flex;flex-direction:column;gap:12px;height:100%;min-width:0;padding:17px;box-sizing:border-box}
+.plan-card-title{display:grid;gap:4px;min-width:0}
+.plan-card-title h3{overflow-wrap:anywhere}
+.plan-card-pricing{display:grid;align-content:start;gap:5px;min-height:70px;min-width:0}
+.plan-card-pricing p{overflow-wrap:anywhere}
+.plan-card .plan-price{line-height:1.3}
+.plan-card .plan-price small{display:block;white-space:normal}
+.plan-card .plan-resources{margin-top:auto;padding-block:12px;border-block:1px solid #dce8e2}
+.plan-card .plan-resources>div{min-width:0;flex-wrap:wrap}
+.plan-card .plan-resources strong{overflow-wrap:anywhere}
+.plan-card .pa-detail-link{width:100%;min-height:44px;justify-content:center;align-items:center}
+.pa-dark .plan-page-heading p{color:#b9d1c9}
+.pa-dark .pa-card .trial-policy-form .trial-plan-field select{background:#112a23;border-color:#426258;color:#edf8f3}
+.pa-dark .plan-card .plan-resources{border-color:#36534a}
+@media(max-width:600px){.plan-cards{grid-template-columns:1fr;grid-auto-rows:auto}.plan-card{min-height:0}.plan-card-pricing{min-height:0}.plan-editor-page .plan-page-toolbar button{width:100%;justify-content:center}.plan-editor-surface .pa-confirm-actions>button{min-height:44px}}

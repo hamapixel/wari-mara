@@ -3,8 +3,12 @@ from core.views import live, ready
 from accounts import views as auth_views, security_views
 
 from platform_admin.final_views import public_support
+from subscriptions import final_views as customer_billing
 
 urlpatterns = [
+    path("api/v1/billing/<uuid:org_id>/",customer_billing.client_billing),
+    path("api/v1/billing/<uuid:org_id>/receipts/",customer_billing.client_receipts),
+    path("api/v1/billing/<uuid:org_id>/receipts/<uuid:receipt_id>/",customer_billing.client_receipt),
     path("api/v1/support/", public_support),
     path("api/v1/platform/", include("platform_admin.urls")),
     path("api/v1/organizations/", include("organizations.urls")),

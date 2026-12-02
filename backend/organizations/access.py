@@ -49,6 +49,15 @@ def privileged(request):
     return bool(state and state.verified_phone == request.user.username and has_mfa_session(request,state))
 
 def require_financial_access(request, organization_id, permission):
-    # P05 must replace this barrier with a server-side entitlement check.
-    # Never use role permissions alone to authorize financial operations.
-    raise PermissionDenied("Abonnement professionnel non activé.")
+    from subscriptions.service import access_data
+    if not request or not request.user.is_authenticated or request.user.is_staff or request.user.is_superuser or not request.user.is_active:
+        raise PermissionDenied("Accès professionnel refusé.")
+    member=Membership.objects.select_related("organization","organization__founder","role").filter(organization_id=organization_id,user=request.user,active=True).first()
+    if not member or permission not in permissions(member) or permission not in CATALOG:
+        raise PermissionDenied("Permission insuffisante.")
+    state=security_state(request.user)
+    if not state or state.verified_phone!=request.user.username or (state.totp_nonce and not has_mfa_session(request,state)):
+        raise PermissionDenied("Vérification de sécurité requise.")
+    if access_data(member.organization)["access"] not in ("active","trial"):
+        raise PermissionDenied("Abonnement professionnel non actif.")
+    return member
