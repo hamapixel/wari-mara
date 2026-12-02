@@ -10,7 +10,7 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", "backend"]
 INSTALLED_APPS = [
     "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.staticfiles",
-    "rest_framework", "accounts", "core", "organizations",
+    "rest_framework", "accounts", "core", "organizations", "platform_admin",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -72,3 +72,6 @@ EMAIL_USE_TLS = True
 EMAIL_TIMEOUT = 8
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "warimara@example.invalid")
 AUTH_MAIL_ENABLED = bool(EMAIL_HOST and EMAIL_HOST_USER and EMAIL_HOST_PASSWORD)
+
+# Separate stable high-entropy secret for platform administrator TOTP.
+PLATFORM_FACTOR_KEY = os.environ.get("PLATFORM_FACTOR_KEY", "")

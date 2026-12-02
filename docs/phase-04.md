@@ -1,0 +1,15 @@
+# P04 — Superadministrateur (premier lot)
+
+Portail /admin/ séparé visuellement et API /api/v1/platform/. Session Django partagée au niveau cookie avec le portail client : une seule identité active par navigateur; fermer la session client avant connexion admin. Les comptes clients ne peuvent pas accéder aux données plateforme et les comptes staff ne peuvent pas accéder aux API client.
+
+Premier lot en lecture seule : indicateurs réels, annuaires clients/organisations paginés (10/page), journal de sécurité (connexions et consultations). Les comptes autorisés à se connecter ne sont pas des abonnés actifs. Aucune activation, aucun paiement, aucune suspension/modification de client dans ce lot. Les actions sensibles, notifications, paramètres et gestion administrative des vérifications restent à développer avant clôture P04/P05.
+
+## Provisionnement local
+
+Dans .env, définir PLATFORM_FACTOR_KEY avec un secret distinct aléatoire et stable d'au moins 32 octets encodés en base64url. Ne pas changer AUTH_FACTOR_KEY existant : les clients ont leur propre clé. Ne jamais committer le secret. Reconstruire/recréer backend puis exécuter dans un terminal privé interactif :
+```
+docker compose exec backend python manage.py create_platform_admin "+223XXXXXXXX"
+```
+Choisir un numéro de test distinct de tout compte client. Le mot de passe et le code TOTP sont saisis sans écho. Ajouter la clé affichée dans une application TOTP 6 chiffres/30 secondes; ne pas conserver de capture ou de journal du terminal. Le compte est créé seulement après confirmation du code. Attendre un nouveau code de l'application avant connexion. URL http://localhost:8050/admin/. Le téléphone est un identifiant provisionné par l'opérateur serveur, pas une vérification SMS.
+
+MFA obligatoire et anti-rejeu, session absolue de 30 minutes, contrôle des deux flags privilégiés, CSRF, rate limiting Redis. Les secrets distincts sont indispensables. Aucune récupération MFA publique. Une procédure hors bande de réenrôlement et révocation reste à concevoir avant production. Le journal est applicatif et non immuable face à un administrateur de base de données. Aucun déploiement public avec cette configuration de développement.
