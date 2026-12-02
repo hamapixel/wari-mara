@@ -144,7 +144,7 @@ def sign_in(request):
     # Recheck password hash under lock to prevent a reset/login race.
     with transaction.atomic():
         locked = User.objects.select_for_update().get(pk=user.pk)
-        if not locked.is_active or locked.password != user.password or locked.is_staff or locked.is_superuser:
+        if not locked.is_active or locked.password != user.password or locked.session_generation != user.session_generation or locked.is_staff or locked.is_superuser:
             return error("Numéro ou mot de passe incorrect.", 401)
         state = security_state(locked)
         if state and state.totp_nonce:
