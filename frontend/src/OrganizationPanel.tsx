@@ -1,15 +1,17 @@
 import { useEffect,useRef,useState } from 'react'
 import type { FormEvent } from 'react'
 import { RoleDirectory, MemberDirectory } from './OrganizationDirectory'
-import { ArrowLeft, Building2, CheckCircle2, CircleAlert, Copy, LockKeyhole, Plus, ShieldCheck, UsersRound, X, RefreshCw, MailPlus, Store } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, CircleAlert, Copy, Plus, ShieldCheck, UsersRound, X, RefreshCw, MailPlus } from 'lucide-react'
 import { orgRequest } from './organizations'
 import type { Overview, Detail, Role, Member } from './organizations'
 import { normalizePhone } from './auth'
 import './organizations.css'
 import { ClientBilling } from './ClientBilling'
 import { KioskPanel } from './KioskPanel'
+import { OrganizationOverview, OrganizationHero, SubscriptionNotice, OrganizationNavigation } from './OrganizationOverview'
+import type { OrgTab } from './OrganizationOverview'
 
-type Tab='overview'|'roles'|'team'|'billing'|'kiosks'
+type Tab=OrgTab
 const eventNames:Record<string,string>={'role.created':'Rôle créé','role.updated':'Rôle modifié','member.updated':'Employé modifié','invitation.created':'Invitation créée','invitation.cancelled':'Invitation annulée','invitation.accepted':'Invitation acceptée','kiosk.created':'Kiosque créé','kiosk.updated':'Kiosque modifié','kiosk.assigned':'Employé affecté','kiosk.unassigned':'Affectation retirée'}
 
 export function OrganizationPanel({onBack,onSecurity}:{onBack:()=>void;onSecurity:()=>void}){
@@ -79,19 +81,20 @@ export function OrganizationPanel({onBack,onSecurity}:{onBack:()=>void;onSecurit
   return <div className="org-page">
     <header className="org-header"><button aria-label="Retour au compte" onClick={onBack} disabled={busy}><ArrowLeft size={21}/></button><img src="/warimara.svg" alt="" width="38" height="38"/><div><strong>Wari<span>Mara</span></strong><small>Mon organisation</small></div><button className="org-refresh" aria-label="Actualiser" disabled={busy||loading} onClick={()=>{setError('');setRevision(v=>v+1)}}><RefreshCw size={19}/></button></header>
     <main className="org-main">
-      <section className="org-intro"><div><p className="org-eyebrow">Espace de configuration</p><h1>Mon organisation</h1><p>Préparez votre activité et les accès de votre équipe.</p></div><button className="org-outline" onClick={()=>{clearForms();setJoinForm(true)}} disabled={busy||loading}><MailPlus size={18}/> Rejoindre une équipe</button></section>
+      <section className="org-intro"><div><p className="org-eyebrow">Espace professionnel</p><h1>Mon organisation</h1><p>Gérez votre activité, vos points de service et votre équipe.</p></div><button className="org-outline" onClick={()=>{clearForms();setJoinForm(true)}} disabled={busy||loading}><MailPlus size={18}/> Rejoindre une équipe</button></section>
       {error&&<div className="auth-feedback error" role="alert"><CircleAlert size={20}/><span>{error}</span></div>}
       {success&&<div className="auth-feedback success" role="status"><CheckCircle2 size={20}/><span>{success}</span></div>}
       {joinForm&&<section className="org-card"><div className="org-card-title"><h2>Accepter une invitation</h2><button className="org-icon" disabled={busy} aria-label="Fermer" onClick={()=>setJoinForm(false)}><X size={20}/></button></div><p>Utilisez le code privé fourni par le fondateur. Votre téléphone doit être vérifié.</p><form className="auth-form" onSubmit={join}><label>Code d'invitation<input name="token" required maxLength={100} autoComplete="off" disabled={busy}/></label><button className="auth-primary" disabled={busy||!overview?.verified}>Rejoindre l'organisation</button></form>{!overview?.verified&&<button className="auth-secondary" onClick={onSecurity}>Vérifier mon téléphone</button>}</section>}
       {overview&&overview.organizations.length>0&&<label className="org-select-label">Organisation actuelle<select value={selected} onChange={e=>choose(e.target.value)} disabled={busy||loading}>{overview.organizations.map(o=><option key={o.id} value={o.id}>{o.name} · {o.founder?'Fondateur':'Employé'}</option>)}</select></label>}
       {loading?<div className="org-card" role="status">Chargement de votre organisation…</div>:!org?<div className="org-card">Aucune organisation disponible. Actualisez ou acceptez une invitation.</div>:<>
-        <section className="org-hero"><div><p>{org.kind==='owner'?'Organisation professionnelle':'Activité indépendante'}</p><h2>{org.name}</h2><span>{org.founder?'Fondateur':'Membre de l’équipe'} · {org.access==='trial'?'Essai gratuit':org.access==='active'?'Abonnement actif':org.access==='expired'?'Abonnement expiré':org.access==='blocked'?'Accès bloqué':'Accès professionnel en attente'}</span></div><Building2 size={42} strokeWidth={1.4}/></section>
-        <div className="org-notice"><LockKeyhole size={20}/><div><strong>{org.access==="trial"?"Essai gratuit":org.access==="active"?"Abonnement actif":org.access==="expired"?"Abonnement expiré":org.access==="blocked"?"Accès bloqué":"Abonnement en attente"}</strong><p>{org.plan?org.plan+" · Échéance : "+(org.ends_at?new Date(org.ends_at).toLocaleDateString("fr-FR",{timeZone:"Africa/Bamako"}):"—"):"Contactez WariMara pour l’activation en espèces."} {(org.access==="active"||org.access==="trial")?"Les modules métier seront ajoutés dans les prochaines phases.":"Les opérations professionnelles restent bloquées."}</p></div></div>
+        <OrganizationHero org={org} onNavigate={go} disabled={busy}/>
+        <SubscriptionNotice org={org} onNavigate={go} disabled={busy}/>
         {org.founder&&!canManage&&<div className="org-notice security"><ShieldCheck size={20}/><div><strong>Sécurisez votre compte</strong><p>Vérification téléphonique et double authentification obligatoires pour administrer les rôles et employés.</p><button className="org-link" onClick={onSecurity}>Configurer la sécurité</button></div></div>}
-        <nav className="org-tabs" aria-label="Gestion de l’organisation">{([{id:'overview',name:'Aperçu',icon:Building2},{id:'roles',name:'Rôles',icon:ShieldCheck},{id:'team',name:'Équipe',icon:UsersRound},{id:'kiosks',name:'Kiosques',icon:Store},{id:'billing',name:'Abonnement',icon:LockKeyhole}] as const).filter(t=>(t.id!=='billing'||org.founder)&&(t.id!=='kiosks'||org.permissions.includes('kiosks.read'))).map(({id,name,icon:Icon})=><button key={id} aria-current={tab===id?'page':undefined} onClick={()=>go(id)} disabled={busy}><Icon size={18}/>{name}</button>)}</nav>
+        <OrganizationNavigation org={org} tab={tab} onNavigate={go} disabled={busy}/>
         {tab==='kiosks'&&org.permissions.includes('kiosks.read')&&<KioskPanel key={org.id} org={org} canManage={canManage} verified={Boolean(overview?.verified)} onSecurity={onSecurity} revision={revision}/>}
         {tab==='billing'&&org.founder&&<ClientBilling key={org.id} orgId={org.id}/>}
-        {tab==='overview'&&<div className="org-grid"><section className="org-card"><h2>Votre accès</h2><p>{org.founder?'Vous contrôlez les paramètres et les permissions de votre organisation.':'Les permissions sont attribuées par le fondateur.'}</p><div className="org-chips">{org.permissions.filter(k=>overview?.catalog[k]).map(k=><span key={k}>{overview?.catalog[k]}</span>)}</div>{!org.permissions.length&&<p>Aucune permission attribuée.</p>}</section><section className="org-card org-activity"><h2>Activité récente</h2>{detail.events.length?detail.events.map((e,i)=><div key={e.target+i} className="org-list-row"><CheckCircle2 size={18}/><div><strong>{eventNames[e.action]||e.action}</strong><small>{new Date(e.date).toLocaleString('fr-FR',{timeZone:'Africa/Bamako'})}</small></div></div>):<p>Aucune activité à afficher.</p>}</section></div>}
+        {tab==='overview'&&<OrganizationOverview key={org.id} org={org} detail={detail} catalog={overview?.catalog||{}} verified={Boolean(overview?.verified)} canReadTeam={canReadTeam} revision={revision} eventNames={eventNames} onNavigate={go} disabled={busy}/>}
+
         {tab==='roles'&&<section className="org-card"><div className="org-card-title"><div><h2>Rôles et permissions</h2><p>Attribuez uniquement les droits nécessaires.</p></div>{canManage&&<button className="org-outline" onClick={()=>openRole(null)} disabled={busy}><Plus size={18}/> Nouveau</button>}</div>
           {!canReadTeam?<p>Accès réservé aux membres autorisés et sécurisés.</p>:<>
             <RoleDirectory key={selected} roles={detail.roles} catalog={overview?.catalog||{}} disabled={busy} render={role=><div className="org-role" key={role.id}><div><strong>{role.name}</strong><small>{role.permissions.length} permission(s)</small><div className="org-chips">{role.permissions.map(k=><span key={k}>{overview?.catalog[k]||k}</span>)}</div></div>{canManage&&<button className="org-link" onClick={()=>openRole(role)} disabled={busy}>Modifier</button>}</div>}/>

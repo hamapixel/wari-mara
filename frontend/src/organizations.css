@@ -70,3 +70,58 @@
 .org-tabs:has(button:nth-child(5)){grid-template-columns:repeat(5,minmax(0,1fr))}
 .kiosk-directory,.kiosk-detail,.kiosk-editor{min-width:0;display:grid;gap:14px}.kiosk-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));grid-auto-rows:1fr;gap:12px}.kiosk-card{display:flex;flex-direction:column;gap:9px;border:1px solid #dce8e2;border-radius:16px;background:#f7fbf9;padding:15px;min-width:0}.kiosk-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.kiosk-emblem{display:grid;place-items:center;width:45px;height:45px;background:#e1f4eb;color:#087e5c;border-radius:12px}.kiosk-state{padding:5px 9px;border-radius:8px;font-size:12px}.kiosk-state.active{background:#e1f4eb;color:#065c40}.kiosk-state.closed{background:#fff0da;color:#925000}.kiosk-card h3{font-size:18px;font-weight:600;overflow-wrap:anywhere}.kiosk-card small{color:#087e5c;font-size:12px;font-weight:550}.kiosk-card p{display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}.kiosk-card p svg{flex-shrink:0}.kiosk-card button{margin-top:auto;width:100%}.kiosk-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.kiosk-metrics>div{display:grid;gap:5px;padding:12px;border:1px solid #dce8e2;background:#f7fbf9;border-radius:12px;min-width:0}.kiosk-metrics small{color:#526678;font-size:12px}.kiosk-metrics strong{font-weight:600;font-size:clamp(17px,4vw,25px);overflow-wrap:anywhere;color:#064e3b}.kiosk-search{display:flex;align-items:center;gap:8px;border:1px solid #d4e0da;border-radius:12px;padding:10px 12px;min-width:0;background:#f7fbf9}.kiosk-search svg{color:#087e5c;flex-shrink:0}.kiosk-search input{width:100%;min-width:0;background:transparent;border:0;outline:none;font-size:16px;color:inherit}.kiosk-search:focus-within{outline:2px solid #07966c}.kiosk-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;background:#e4eee9;padding:5px;border-radius:12px}.kiosk-filters button{border:0;border-radius:9px;min-height:44px;background:transparent;color:#526678;font-size:13px}.kiosk-filters button[aria-pressed=true]{background:white;color:#064e3b}.kiosk-pages{display:flex;align-items:center;justify-content:center;gap:10px}.kiosk-back{justify-self:start}.kiosk-detail .org-role small{display:block;overflow-wrap:anywhere}
 @media(max-width:600px){.org-tabs:has(button:nth-child(5)) button{font-size:10px;flex-direction:column;gap:4px}.kiosk-cards{grid-template-columns:1fr;grid-auto-rows:auto}.kiosk-card{padding:13px}.kiosk-metrics>div{padding:9px}.kiosk-back{width:100%}}
+
+/* P06 premium organization workspace — scoped to client organization. */
+.org-page .org-main{max-width:1280px;gap:18px}
+.org-page .org-intro{align-items:center}
+.org-page .org-eyebrow{color:#087e5c;font-size:12px;letter-spacing:.035em;font-weight:600}
+.org-page .org-intro h1{font-size:clamp(26px,4vw,36px)}
+.org-page .org-select-label{max-width:100%;min-width:0}
+.org-page .org-premium-hero{position:relative;isolation:isolate;overflow:hidden;min-height:188px;padding:26px 30px;gap:16px;background:linear-gradient(115deg,#064e3b 0%,#08694f 58%,#0b8968 100%)}
+.org-premium-hero::after{content:"";position:absolute;width:250px;height:250px;right:-65px;bottom:-153px;border:30px solid #ffffff0d;border-radius:50%;z-index:-1;pointer-events:none}
+.org-premium-hero .org-hero-content{display:grid;gap:11px;min-width:0}
+.org-premium-hero .org-hero-label{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:#d5f4e7}
+.org-premium-hero .org-hero-label svg{color:#bcebd8}
+.org-premium-hero h2{margin:0;line-height:1.18;font-size:clamp(27px,4vw,37px)}
+.org-hero-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.org-premium-hero .org-hero-status{display:inline-flex;align-items:center;gap:5px;color:#fff;background:#ffffff16;border:1px solid #ffffff25;border-radius:20px;padding:5px 9px;font-size:12px}
+.org-premium-hero .org-hero-status svg{color:#c8f4db}
+.org-hero-emblem{width:94px;height:94px;flex-shrink:0;border-radius:24px;border:1px solid #ffffff28;background:#ffffff12;display:grid;place-items:center}
+.org-hero-action{display:inline-flex;align-items:center;justify-content:center;gap:8px;justify-self:start;min-height:42px;background:#ffffff13;color:#fff;border:1px solid #ffffff40;border-radius:11px;padding:8px 13px;font-size:13px;font-weight:550;max-width:100%}
+.org-hero-action svg:first-child{color:#fff}.org-hero-action:hover{background:#ffffff25}
+.org-page .org-subscription-notice{align-items:center;gap:12px;padding:13px 15px;background:#fff;border-color:#dce8e2;min-width:0}
+.org-page .org-subscription-notice.good{background:#eaf7f0;border-color:#cce6d9}
+.org-page .org-subscription-notice.waiting{background:#fff6e6;border-color:#f2dfb7}
+.org-page .org-subscription-notice.danger{background:#fff0ee;border-color:#f3ceca}
+.org-status-icon{width:42px;height:42px;flex-shrink:0;display:grid;place-items:center;border-radius:12px;background:#ffffffa0}
+.org-subscription-notice.good svg{color:#087e5c}.org-subscription-notice.danger svg{color:#b42318}
+.org-status-content{flex:1;min-width:0;overflow-wrap:anywhere}
+.org-page .org-subscription-link{min-height:44px;flex-shrink:0;font-size:12px}
+.org-page .org-tabs.org-navigation{display:flex;gap:5px;align-items:stretch;padding:5px;min-width:0;background:#e3eee8;border:1px solid #dce8e2}
+.org-page .org-tabs.org-navigation button{flex:1 1 0;min-width:0;min-height:53px;gap:8px;padding:8px 4px;font-size:13px;line-height:1.2;overflow-wrap:anywhere}
+.org-page .org-tabs.org-navigation button svg{flex-shrink:0}
+.org-page .org-tabs.org-navigation button[aria-current]{color:#087e5c;background:#fff;box-shadow:0 2px 8px #064e3b12;font-weight:600}
+.org-page .org-tabs.org-navigation button:focus-visible,.org-page .org-quick-links button:focus-visible,.org-metric-open:focus-visible{outline:2px solid #07966c;outline-offset:2px}
+.org-dashboard{display:grid;gap:16px;min-width:0}
+.org-dashboard-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+.org-dashboard-heading h2{font-size:21px;font-weight:600;letter-spacing:-.3px}.org-dashboard-heading p{font-size:13px;color:#526678;margin-top:3px}
+.org-dashboard-context{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:#526678}.org-dashboard-context>span{width:7px;height:7px;border-radius:50%;background:#07966c}
+.org-metric-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.org-metric-card{display:grid;gap:7px;background:#fff;border:1px solid #dce8e2;border-radius:17px;padding:16px;min-width:0;box-shadow:0 5px 18px #064e3b08}
+.org-metric-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.org-metric-icon,.org-section-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;color:#087e5c;background:#e1f4eb;flex-shrink:0}
+.org-metric-icon.blue{color:#2861a7;background:#e7efff}.org-metric-icon.gold{color:#a16a00;background:#fff1d9}
+.org-metric-open{width:36px;height:36px;border:0;background:transparent;color:#087e5c;display:grid;place-items:center;border-radius:9px}.org-metric-open:hover{background:#e1f4eb}
+.org-metric-label{font-size:13px;color:#526678;overflow-wrap:anywhere}.org-metric-card>strong{font-size:30px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums;color:#102c43;overflow-wrap:anywhere}.org-metric-card>small{font-size:11px;color:#526678;overflow-wrap:anywhere}
+.org-dashboard-columns{align-items:stretch}
+.org-section-heading{display:flex;gap:10px;align-items:center;min-width:0}.org-section-heading>div{min-width:0}.org-section-heading h2{overflow-wrap:anywhere}.org-section-heading p{font-size:12px}
+.org-quick-links{display:grid;gap:8px}.org-quick-links button{display:flex;align-items:center;gap:10px;border:1px solid #dce8e2;border-radius:12px;padding:9px 11px;background:#f7fbf9;color:#102c43;min-height:52px;font-size:13px;font-weight:550;text-align:left;min-width:0}
+.org-quick-links button:hover{border-color:#88c9ad;background:#edf8f2}.org-quick-links button>span:nth-child(2){flex:1;overflow-wrap:anywhere}.org-quick-links button>svg{color:#087e5c;flex-shrink:0}
+.org-quick-icon{width:33px;height:33px;border-radius:9px;background:#e1f4eb;color:#087e5c;display:grid;place-items:center;flex-shrink:0}
+.org-timeline-list{display:grid;gap:0}.org-timeline .org-list-row{min-height:56px;padding:10px 0;gap:10px}.org-timeline .org-list-row:last-child{border-bottom:0}.org-timeline .org-list-row>div{min-width:0}.org-timeline .org-list-row small{display:block;overflow-wrap:anywhere}
+.org-event-icon{width:34px;height:34px;display:grid;place-items:center;background:#edf8f2;border-radius:50%;flex-shrink:0}
+.org-empty-activity{display:grid;justify-items:center;text-align:center;gap:8px;padding:24px 8px;color:#526678}.org-empty-activity svg{color:#087e5c}.org-empty-activity strong{font-size:14px;font-weight:550}
+.org-permission-card .org-card-title{align-items:center}.org-permission-card .org-chips{margin:0}
+@media(min-width:1000px){.org-page .org-main{padding-inline:32px}.org-metric-grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}}
+@media(max-width:680px){.org-page .org-main{gap:13px;padding:17px 12px 32px}.org-page .org-premium-hero{min-height:0;padding:19px 16px;border-radius:18px}.org-hero-emblem{width:62px;height:62px;border-radius:17px}.org-hero-emblem svg{width:32px;height:32px}.org-page .org-tabs.org-navigation{gap:3px;padding:4px}.org-page .org-tabs.org-navigation button{flex-direction:column;font-size:10px;gap:5px;min-height:53px;padding:5px 1px}.org-page .org-tabs.org-navigation button svg{width:19px;height:19px}.org-page .org-subscription-notice{flex-wrap:wrap;padding:11px;gap:9px}.org-page .org-subscription-link{margin-left:51px;min-height:34px;padding:3px 0}.org-dashboard{gap:12px}.org-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.org-metric-card{padding:12px;gap:6px}.org-metric-card>strong{font-size:26px}.org-metric-label{font-size:12px}.org-metric-icon{width:36px;height:36px}.org-metric-icon svg{width:20px}.org-page .org-card{padding:15px}.org-permission-card .org-card-title>.org-outline{width:100%}.org-page .org-intro>.org-outline{min-height:42px}.org-dashboard-heading h2{font-size:19px}}
+@media(max-width:350px){.org-page .org-main{padding-inline:9px}.org-page .org-tabs.org-navigation button{font-size:9px;gap:4px}.org-page .org-tabs.org-navigation button svg{width:17px;height:17px}.org-hero-emblem{width:46px;height:46px}.org-hero-emblem svg{width:26px;height:26px}.org-premium-hero .org-hero-status{font-size:11px}}
