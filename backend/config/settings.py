@@ -5,7 +5,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 if not DEBUG:
-    raise RuntimeError("P01 is development-only; production settings are not implemented.")
+    raise RuntimeError("Development configuration only; production settings are not implemented.")
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "backend"]
 INSTALLED_APPS = [
     "django.contrib.auth", "django.contrib.contenttypes",
@@ -50,3 +50,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
 }
+
+# Same-origin browser requests pass through the local Vite proxy.
+CSRF_TRUSTED_ORIGINS = ["http://localhost:8050", "http://127.0.0.1:8050"]
+CSRF_COOKIE_HTTPONLY = True
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = 60 * 60 * 8
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+# HTTPS-only cookies must be enabled in the future production configuration.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 32 * 1024

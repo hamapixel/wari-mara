@@ -1,0 +1,106 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, ArrowLeftRight, Banknote, CheckCircle2, Clock3, Eye, EyeOff, Info, LoaderCircle, LockKeyhole, LogOut, ShieldCheck, Store, UserRound, Wallet, CircleAlert } from 'lucide-react'
+import { App } from './App'
+import { fetchSession, normalizePhone, submitAuth } from './auth'
+import type { Account } from './auth'
+
+type Screen = 'welcome' | 'login' | 'register' | 'help'
+function Brand({large = false}: {large?: boolean}) {
+  return <div className={'auth-brand'+(large?' large':'')}><img src="/warimara.svg" alt="" width="46" height="46"/><div><span>Wari<b>Mara</b></span><small>Votre argent, bien géré.</small></div></div>
+}
+function Layout({children}: {children: ReactNode}) {
+  return <div className="auth-layout"><aside className="auth-aside"><Brand large/><div className="auth-aside-content"><p className="auth-kicker">Conçu pour les agents Mobile Money</p><h1>Votre activité.<br/>Votre argent.<br/><em>Votre tranquillité.</em></h1><p>Suivez vos espèces, vos comptes électroniques et vos opérations dans un seul espace.</p><div className="auth-benefits"><span><Wallet size={20}/> Une caisse bien organisée</span><span><ArrowLeftRight size={20}/> Dépôts et retraits suivis</span><span><ShieldCheck size={20}/> Vos accès protégés</span></div></div><small>Orange Money · Moov Money · Wave</small></aside><div className="auth-main"><div className="auth-card"><div className="auth-mobile-brand"><Brand/></div>{children}</div><footer>WariMara · Gestion Mobile Money au Mali</footer></div></div>
+}
+export function AuthGate() {
+  const [account,setAccount] = useState<Account|null>(null)
+  const [screen,setScreen] = useState<Screen>('welcome')
+  const [loading,setLoading] = useState(true)
+  const [startupError,setStartupError] = useState(false)
+  const [retry,setRetry] = useState(0)
+  const [demo,setDemo] = useState(false)
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  const [message,setMessage] = useState('')
+  const [showPassword,setShowPassword] = useState(false)
+  const [kind,setKind] = useState<'independent'|'owner'>('independent')
+  const submitting = useRef(false)
+
+  useEffect(()=>{
+    const controller = new AbortController()
+    setLoading(true); setStartupError(false)
+    fetchSession(controller.signal).then(session=>{
+      if (!controller.signal.aborted) {setAccount(session.user);setLoading(false)}
+    }).catch(()=>{if(!controller.signal.aborted){setStartupError(true);setLoading(false)}})
+    return ()=>controller.abort()
+  },[retry])
+
+  function navigate(next: Screen) {
+    setScreen(next);setError('');setMessage('');setShowPassword(false)
+  }
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if(submitting.current) return
+    const form = new FormData(event.currentTarget)
+    setError('');setMessage('');setBusy(true);submitting.current=true
+    try {
+      const phone=normalizePhone(String(form.get('phone')??''))
+      const password=String(form.get('password')??'')
+      const data: Record<string,string> = {phone,password}
+      if(screen==='register') {
+        if(password.length<12) throw new Error('Le mot de passe doit contenir au moins 12 caractères.')
+        if(password!==String(form.get('confirmation')??'')) throw new Error('Les mots de passe ne correspondent pas.')
+        for(const key of ['first_name','last_name','activity_name','email']) data[key]=String(form.get(key)??'').trim()
+        data.kind=kind
+      }
+      const result=await submitAuth(screen==='register'?'register':'login',data)
+      if(!result.user) throw new Error('Impossible de restaurer votre compte.')
+      setAccount(result.user);setMessage(screen==='register'?'Compte créé avec succès.':'Connexion réussie.')
+      setShowPassword(false)
+    } catch(e) {setError(e instanceof Error ? e.message : 'Une erreur est survenue.')}
+    finally{setBusy(false);submitting.current=false}
+  }
+  async function signOut() {
+    if(submitting.current) return
+    setBusy(true);setError('');submitting.current=true
+    try {await submitAuth('logout');setAccount(null);setDemo(false);navigate('login');setMessage('Vous êtes déconnecté.')}
+    catch(e){setError(e instanceof Error?e.message:'Déconnexion impossible. Réessayez.')}
+    finally{setBusy(false);submitting.current=false}
+  }
+  if(loading) return <div className="boot-screen" role="status"><img src="/warimara.svg" width="88" height="88" alt=""/><p className="boot-name">Wari<span>Mara</span></p><p className="boot-tagline">Votre argent, bien géré.</p><div className="boot-status"><span className="boot-spinner" aria-hidden="true"/>Chargement de votre espace…</div></div>
+  if(startupError) return <Layout><div className="auth-state-icon warn"><CircleAlert size={27}/></div><h1>Connexion indisponible</h1><p className="auth-intro">Vérifiez votre connexion, puis réessayez. Aucun compte local n'est ouvert automatiquement.</p><button className="auth-primary" onClick={()=>setRetry(v=>v+1)}>Réessayer <ArrowRight size={19}/></button></Layout>
+  if(account && demo) return <App onExitDemo={()=>setDemo(false)}/>
+  if(account) return <Layout>
+    {message&&<div className="auth-feedback success" role="status"><CheckCircle2 size={20}/><span>{message}</span></div>}
+    {error&&<div className="auth-feedback error" role="alert"><CircleAlert size={20}/><span>{error}</span></div>}
+    <div className="auth-state-icon warn"><Clock3 size={28}/></div>
+    <p className="auth-kicker">Bonjour, {account.first_name}</p><h1>Activation en attente</h1><p className="auth-intro">Votre compte est créé. L'accès professionnel nécessite une vérification et l'activation de votre abonnement.</p>
+    <div className="auth-account-summary"><div><span>Votre activité</span><strong>{account.activity_name}</strong></div><div><span>Type de compte</span><strong>{account.kind==='owner'?'Propriétaire':'Agent indépendant'}</strong></div><div><span>Téléphone déclaré</span><strong>{account.phone}</strong></div><div><span>Statut</span><strong className="auth-pending-label">Non vérifié</strong></div></div>
+    <div className="auth-note"><Banknote size={22}/><div><strong>Paiement en espèces uniquement</strong><p>Les abonnements seront activés manuellement après encaissement. Ce service est en cours de développement.</p></div></div>
+    <button className="auth-primary" onClick={()=>setDemo(true)} disabled={busy}>Découvrir la démo <ArrowRight size={19}/></button>
+    <button className="auth-secondary" onClick={signOut} disabled={busy}><LogOut size={18}/> {busy?'Déconnexion…':'Se déconnecter'}</button>
+  </Layout>
+  if(screen==='welcome') return <Layout><p className="auth-kicker">Bienvenue sur WariMara</p><h1>Gérez votre argent avec sérénité.</h1><p className="auth-intro">Un espace simple pour suivre votre activité Mobile Money, que vous travailliez seul ou avec plusieurs kiosques.</p><div className="auth-network"><span className="network-om">Orange Money</span><span className="network-moov">Moov Money</span><span className="network-wave">Wave</span></div><button className="auth-primary" onClick={()=>navigate('register')}>Créer mon compte <ArrowRight size={19}/></button><button className="auth-secondary" onClick={()=>navigate('login')}>J'ai déjà un compte</button><p className="auth-caption"><ShieldCheck size={16}/> WariMara ne demande jamais vos codes PIN Mobile Money.</p></Layout>
+  if(screen==='help') return <Layout><button className="auth-back" onClick={()=>navigate('login')}><ArrowLeft size={18}/> Connexion</button><div className="auth-state-icon"><LockKeyhole size={26}/></div><h1>Mot de passe oublié ?</h1><p className="auth-intro">La récupération sécurisée sera disponible après la mise en place d'un canal de vérification. Aucun nouveau mot de passe ne peut être délivré sur la seule base d'un numéro déclaré.</p><button className="auth-primary" onClick={()=>navigate('login')}>Retour à la connexion <ArrowRight size={18}/></button></Layout>
+  const registration=screen==='register'
+  return <Layout>
+    <button className="auth-back" onClick={()=>navigate('welcome')} disabled={busy}><ArrowLeft size={18}/> Accueil</button>
+    <p className="auth-kicker">{registration?'Commencer avec WariMara':'Votre espace sécurisé'}</p><h1>{registration?'Créer mon compte':'Bon retour !'}</h1><p className="auth-intro">{registration?'Quelques informations pour créer votre espace.':'Connectez-vous pour retrouver votre compte.'}</p>
+    {message&&<div className="auth-feedback success" role="status"><CheckCircle2 size={20}/><span>{message}</span></div>}
+    {error&&<div className="auth-feedback error" role="alert"><CircleAlert size={20}/><span>{error}</span></div>}
+    <form key={screen} className="auth-form" onSubmit={handleSubmit}>
+      {registration&&<>
+        <fieldset disabled={busy} className="auth-kind"><legend>Type de compte</legend><div className="auth-kind-grid"><button type="button" aria-pressed={kind==='independent'} onClick={()=>setKind('independent')}><UserRound size={22}/><span>Agent indépendant</span></button><button type="button" aria-pressed={kind==='owner'} onClick={()=>setKind('owner')}><Store size={22}/><span>Propriétaire</span></button></div></fieldset>
+        <div className="auth-fields-two"><label>Prénom<input name="first_name" autoComplete="given-name" required maxLength={150} disabled={busy} placeholder="Votre prénom"/></label><label>Nom<input name="last_name" autoComplete="family-name" required maxLength={150} disabled={busy} placeholder="Votre nom"/></label></div>
+        <label>Nom de l'activité<input name="activity_name" autoComplete="organization" required maxLength={120} disabled={busy} placeholder="Mon kiosque"/></label>
+      </>}
+      <label>Numéro de téléphone<div className="auth-phone"><span>+223</span><input name="phone" type="tel" inputMode="tel" autoComplete="tel-national" required maxLength={24} disabled={busy} placeholder="70 00 00 00"/></div></label>
+      {registration&&<label>Adresse e-mail <span className="optional">(facultatif)</span><input name="email" type="email" autoComplete="email" maxLength={254} disabled={busy} placeholder="exemple@email.com"/></label>}
+      <label>Mot de passe<div className="auth-password"><input name="password" type={showPassword?'text':'password'} autoComplete={registration?'new-password':'current-password'} required maxLength={128} minLength={registration?12:undefined} disabled={busy} placeholder={registration?'12 caractères minimum':'Votre mot de passe'}/><button type="button" aria-label={showPassword?'Masquer le mot de passe':'Afficher le mot de passe'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button></div></label>
+      {registration?<label>Confirmer le mot de passe<input name="confirmation" type={showPassword?'text':'password'} autoComplete="new-password" required maxLength={128} disabled={busy} placeholder="Répétez votre mot de passe"/></label>:<button type="button" className="auth-forgot" onClick={()=>navigate('help')} disabled={busy}>Mot de passe oublié ?</button>}
+      <button className="auth-primary" type="submit" disabled={busy}>{busy?<><LoaderCircle className="auth-spin" size={19}/> {registration?'Création…':'Connexion…'}</>:<>{registration?'Créer mon compte':'Se connecter'} <ArrowRight size={19}/></>}</button>
+    </form>
+    <p className="auth-switch">{registration?'Déjà inscrit ?':'Nouveau sur WariMara ?'} <button onClick={()=>navigate(registration?'login':'register')} disabled={busy}>{registration?'Se connecter':'Créer un compte'}</button></p>
+    {registration&&<p className="auth-caption"><Info size={16}/> Le numéro déclaré n'est pas encore vérifié. Aucun accès financier n'est activé automatiquement.</p>}
+  </Layout>
+}
