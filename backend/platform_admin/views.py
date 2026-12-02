@@ -109,7 +109,7 @@ def serialize_customer(p):
             "review":getattr(getattr(u,"platform_review",None),"status","pending"),"mfa":bool(state and state.totp_nonce),"enabled":u.is_active,"date":p.created_at.isoformat()}
 
 def customers():
-    return AccountProfile.objects.filter(user__is_staff=False,user__is_superuser=False)
+    return AccountProfile.objects.filter(user__is_staff=False,user__is_superuser=False).exclude(kind="employee")
 
 @protected
 def dashboard(request):
@@ -222,7 +222,7 @@ def customer_status(request,user_id):
         request.user=actor
         if not admin_session(request):
             return error("Session administrateur requise.",403)
-        target=User.objects.select_for_update().filter(pk=user_id,is_staff=False,is_superuser=False,account_profile__isnull=False).first()
+        target=User.objects.select_for_update().filter(pk=user_id,is_staff=False,is_superuser=False,account_profile__isnull=False).exclude(account_profile__kind="employee").first()
         if not target:
             return error("Client introuvable.",404)
         if target.is_active!=enabled:

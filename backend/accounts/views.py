@@ -1,4 +1,6 @@
 import json
+import re
+from django.utils import timezone
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
@@ -55,7 +57,7 @@ def account_data(user):
         "id": str(user.pk),
         "first_name": user.first_name,
         "last_name": user.last_name,
-        "phone": user.username,
+        "phone": profile.contact_phone if profile.kind=="employee" else user.username,
         "activity_name": profile.activity_name,
         "kind": profile.kind,
         "access": "pending",
@@ -63,6 +65,7 @@ def account_data(user):
         "email_verified": bool(state and user.email and state.verified_email == user.email),
         "email": user.email,
         "mfa_enabled": bool(state and state.totp_nonce),
+        **({"employee_login":user.username,"must_change_password":profile.temporary_until is not None} if profile.kind=="employee" else {}),
     }
 
 def rate_response(request, action, identity=""):
@@ -102,7 +105,7 @@ def register(request):
         email = field(data, "email", 254, required=False)
         kind = field(data, "kind", 20)
         password = password_field(data)
-        if kind not in AccountProfile.Kind.values:
+        if kind not in ("independent","owner"):
             raise ValueError("Choisissez un type de compte.")
         if email:
             validate_email(email)
@@ -133,7 +136,8 @@ def sign_in(request):
         return error("Vous êtes déjà connecté.", 409)
     try:
         data = payload(request)
-        phone = normalize_phone(field(data, "phone", 40))
+        raw = field(data, "phone", 40).upper()
+        phone = raw if re.fullmatch(r"WM-[0-9A-F]{10}",raw) else normalize_phone(raw)
         password = password_field(data)
     except (ValueError, TypeError):
         return error("Numéro ou mot de passe invalide.", 400)
@@ -148,6 +152,10 @@ def sign_in(request):
         locked = User.objects.select_for_update().get(pk=user.pk)
         if not locked.is_active or locked.password != user.password or locked.session_generation != user.session_generation or locked.is_staff or locked.is_superuser:
             return error("Numéro ou mot de passe incorrect.", 401)
+        profile=AccountProfile.objects.get(user=locked)
+        if profile.kind=="employee":
+            if not locked.memberships.filter(active=True).exists():return error("Accès employé suspendu.",403)
+            if profile.temporary_until and profile.temporary_until<=timezone.now():return error("Mot de passe provisoire expiré. Contactez votre responsable.",403)
         state = security_state(locked)
         if state and state.totp_nonce:
             code = data.get("otp", "")

@@ -16,7 +16,7 @@ from accounts.models import User
 from accounts.security import security_state, has_mfa_session
 from accounts.identity import normalize_phone
 from accounts.views import account_data, error, field, payload, rate_response
-from .access import CATALOG, is_founder, permissions, privileged, verified
+from .access import CATALOG, is_founder, permissions, privileged, verified, managed_ready, managed_account
 from .models import Organization, Role, Membership, Invitation, OrganizationEvent
 
 def endpoint(method, scoped=False, permission=None, founder=False, strong=False):
@@ -28,6 +28,7 @@ def endpoint(method, scoped=False, permission=None, founder=False, strong=False)
         def wrapped(request, *args, **kwargs):
             if account_data(request.user) is None:
                 return error("Connectez-vous.",401)
+            if managed_account(request.user) and not managed_ready(request.user):return error("Changez votre mot de passe provisoire.",403)
             state = security_state(request.user)
             if state and state.totp_nonce and not has_mfa_session(request,state):
                 return error("Reconnectez-vous avec votre code de sécurité.",401)
@@ -44,6 +45,7 @@ def endpoint(method, scoped=False, permission=None, founder=False, strong=False)
                         if not user.is_active or user.is_staff or user.is_superuser or user.password != request.user.password or user.session_generation != request.user.session_generation:
                             return error("Reconnectez-vous.",401)
                         request.user = user
+                        if managed_account(user):return error("Action administrative interdite.",403)
                         state = security_state(user)
                         if state and state.totp_nonce and not has_mfa_session(request,state):
                             return error("Reconnectez-vous.",401)
@@ -94,11 +96,12 @@ def invitation_data(inv):
 @endpoint("GET")
 def index(request,data):
     members = Membership.objects.select_related("organization","role").filter(user=request.user,active=True).order_by("organization__name","id")
-    return JsonResponse({"organizations":[org_data(m) for m in members],"catalog":CATALOG,"strong":privileged(request),"verified":verified(request)})
+    return JsonResponse({"organizations":[org_data(m) for m in members],"catalog":CATALOG,"strong":privileged(request),"verified":verified(request),"managed_employee":managed_account(request.user)})
 
 def serialize_member(m, viewer):
     return {"id":str(m.pk),"reference":m.reference,"name":f"{m.user.first_name} {m.user.last_name}".strip(),
-            "phone":m.user.username if is_founder(viewer) else None,
+            "phone":(m.user.account_profile.contact_phone if managed_account(m.user) else m.user.username) if is_founder(viewer) else None,
+            "employee_login":m.user.username if is_founder(viewer) and managed_account(m.user) else None,
             "role_id":str(m.role_id) if m.role_id and m.role.organization_id == m.organization_id else None,
             "founder":is_founder(m),"active":m.active,"account_active":m.user.is_active}
 
@@ -118,7 +121,7 @@ def member_page(request, org, viewer):
         if is_founder(viewer):
             # A non-founder cannot infer hidden phone numbers through search.
             digits = query.replace(" ","").replace("-","").replace(".","")
-            match |= Q(user__username__icontains=digits or query)
+            match |= Q(user__username__icontains=digits or query)|Q(user__account_profile__contact_phone__icontains=digits or query)
         qs = qs.filter(match)
     paginator = Paginator(qs,10)
     page = paginator.get_page(int(raw_page))

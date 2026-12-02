@@ -2,7 +2,7 @@ import secrets
 from datetime import timedelta
 from functools import wraps
 from django.conf import settings
-from django.contrib.auth import logout
+from django.contrib.auth import logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
@@ -15,7 +15,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 
 from .identity import normalize_phone
-from .models import AccountSecurity, User
+from .models import AccountSecurity, AccountProfile, User
 from .security import issue_code, consume_code, enrollment_key, match_step, check_totp_locked, security_state, has_mfa_session
 from .views import account_data, error, field, password_field, payload, rate_response
 
@@ -36,6 +36,7 @@ def secured(action, authenticated=True):
             if authenticated:
                 if account_data(request.user) is None:
                     return error("Connectez-vous.", 401)
+                if request.user.account_profile.kind=="employee":return error("Pour votre compte professionnel, contactez votre responsable.",403)
                 state = security_state(request.user)
                 if state and state.totp_nonce and not has_mfa_session(request, state):
                     logout(request)
@@ -173,3 +174,34 @@ def confirm_mfa(request, data):
     request.session.cycle_key()
     request.session["mfa_nonce"] = state.totp_nonce
     return reply(request, "Double authentification activée.")
+
+
+@never_cache
+@csrf_protect
+@require_POST
+@transaction.atomic
+def employee_password(request):
+    if account_data(request.user) is None:return error("Connectez-vous.",401)
+    limited=rate_response(request,"employee-password",str(request.user.pk))
+    if limited is not None:return limited
+    try:
+        data=payload(request)
+        u=User.objects.select_for_update().get(pk=request.user.pk)
+        p=AccountProfile.objects.select_for_update().filter(user=u,kind="employee").first()
+        if not p or not u.is_active or u.password!=request.user.password or not u.memberships.filter(active=True).exists():
+            return error("Accès refusé.",403)
+        if p.temporary_until and p.temporary_until<=timezone.now():return error("Mot de passe provisoire expiré.",403)
+        current=field(data,"current_password",128)
+        new=password_field(data)
+        if not u.check_password(current):return error("Mot de passe actuel incorrect.",401)
+        if new==current:return error("Choisissez un autre mot de passe.")
+        validate_password(new,user=u)
+        u.set_password(new)
+        u.save(update_fields=["password"])
+        p.temporary_until=None
+        p.save(update_fields=["temporary_until"])
+        update_session_auth_hash(request,u)
+        request.user=u
+        return reply(request,"Mot de passe personnel enregistré.")
+    except (ValueError,TypeError):return error("Informations invalides.")
+    except ValidationError as exc:return error(" ".join(exc.messages))

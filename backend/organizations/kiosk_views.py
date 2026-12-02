@@ -3,7 +3,7 @@ from django.core.paginator import Paginator
 from django.http import JsonResponse
 from accounts.views import error,field
 from .views import endpoint,record
-from .access import is_founder,permissions,verified
+from .access import is_founder,permissions,verified,managed_ready,managed_account
 from .models import Kiosk,KioskAssignment,Membership,OrganizationEvent
 from subscriptions.service import access_data,capacity_available,entitlement,limits
 
@@ -35,7 +35,8 @@ def query(request):
 
 @endpoint("GET",scoped=True,permission="kiosks.read")
 def index(request,data,org,member):
-    if not verified(request):return error("Vérifiez votre téléphone.",403)
+    if not verified(request) and not (managed_ready(request.user) and not is_founder(member)):return error("Vérifiez votre téléphone.",403)
+    if managed_account(request.user) and not professional(org):return error("Abonnement professionnel non actif.",403)
     owner=is_founder(member)
     qs=visible(org,member)
     counts={"active":qs.filter(active=True).count(),"closed":qs.filter(active=False).count()}
@@ -100,7 +101,7 @@ def assignments(request,data,org,member,kiosk_id):
     if q:qs=qs.filter(Q(user__first_name__icontains=q)|Q(user__last_name__icontains=q)|Q(user__username__icontains=q.replace(" ","")))
     p,meta=page(request,qs)
     ids=set(KioskAssignment.objects.filter(kiosk=k,member__in=p.object_list).values_list("member_id",flat=True))
-    return JsonResponse({**meta,"items":[{"id":str(m.pk),"reference":m.reference,"name":m.user.get_full_name() or m.user.username,"phone":m.user.username,"active":m.active and m.user.is_active,"role":m.role.name if m.role_id and m.role.organization_id==org.pk else None,"assigned":m.pk in ids} for m in p.object_list]})
+    return JsonResponse({**meta,"items":[{"id":str(m.pk),"reference":m.reference,"name":m.user.get_full_name() or m.user.username,"phone":m.user.account_profile.contact_phone if managed_account(m.user) else m.user.username,"active":m.active and m.user.is_active,"role":m.role.name if m.role_id and m.role.organization_id==org.pk else None,"assigned":m.pk in ids} for m in p.object_list]})
 
 @endpoint("POST",scoped=True,founder=True,strong=True)
 def assign(request,data,org,member,kiosk_id,member_id):

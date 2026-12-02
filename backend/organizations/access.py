@@ -21,13 +21,19 @@ CATALOG = {
     "transaction.reverse": "Contrepasser une opération",
 }
 FOUNDER_ONLY = {"team.manage", "roles.manage"}
+def managed_account(user):
+    return getattr(getattr(user,"account_profile",None),"kind",None)=="employee"
+
+def managed_ready(user):
+    return managed_account(user) and user.account_profile.temporary_until is None and user.is_active
+
 def create_foundation(user, profile):
     org, _ = Organization.objects.get_or_create(founder=user, defaults={"name":profile.activity_name,"kind":profile.kind})
     Membership.objects.get_or_create(organization=org, user=user)
     return org
 
 def is_founder(member):
-    return member.user_id == member.organization.founder_id
+    return member.user_id == member.organization.founder_id and not managed_account(member.user)
 
 def permissions(member):
     if not member.active:
@@ -57,7 +63,8 @@ def require_financial_access(request, organization_id, permission):
     if not member or permission not in permissions(member) or permission not in CATALOG:
         raise PermissionDenied("Permission insuffisante.")
     state=security_state(request.user)
-    if not state or state.verified_phone!=request.user.username or (state.totp_nonce and not has_mfa_session(request,state)):
+    managed=managed_ready(request.user) and not is_founder(member)
+    if not managed and (not state or state.verified_phone!=request.user.username or (state.totp_nonce and not has_mfa_session(request,state))):
         raise PermissionDenied("Vérification de sécurité requise.")
     if access_data(member.organization)["access"] not in ("active","trial"):
         raise PermissionDenied("Abonnement professionnel non actif.")
