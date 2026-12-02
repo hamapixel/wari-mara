@@ -1,7 +1,7 @@
 import { useEffect,useRef,useState } from 'react'
 import type { FormEvent } from 'react'
 import { RoleDirectory, MemberDirectory } from './OrganizationDirectory'
-import { ArrowLeft, CheckCircle2, CircleAlert, Plus, ShieldCheck, UsersRound, X, RefreshCw, Moon, Sun, ChevronRight, LogOut } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Plus, ShieldCheck, UsersRound, X, ChevronRight } from 'lucide-react'
 import { orgRequest } from './organizations'
 import type { Overview, Detail, Role, Member } from './organizations'
 import { ManagedEmployeeForm, EmployeeCredentials } from './ManagedEmployee'
@@ -13,11 +13,13 @@ import { OrganizationOverview, OrganizationHero, SubscriptionNotice, Organizatio
 import type { OrgTab } from './OrganizationOverview'
 import { EmployeeProfile, EmployeeCard, PermissionPicker } from './EmployeeProfile'
 import { readTheme, persistTheme } from './organizationTheme'
+import { WorkspaceHeader, WorkspaceProfile, OrganizationChooser } from './WorkspaceProfile'
+import type { Account } from './auth'
 
 type Tab=OrgTab
 const eventNames:Record<string,string>={'role.created':'Rôle créé','role.updated':'Rôle modifié','member.updated':'Employé modifié','employee.created':'Employé créé','employee.password_reset':'Mot de passe employé réinitialisé','invitation.created':'Invitation créée','invitation.cancelled':'Invitation annulée','invitation.accepted':'Invitation acceptée','kiosk.created':'Kiosque créé','kiosk.updated':'Kiosque modifié','kiosk.assigned':'Employé affecté','kiosk.unassigned':'Affectation retirée'}
 
-export function OrganizationPanel({onBack,onSecurity,onLogout,managed=false}:{onBack:()=>void;onSecurity:()=>void;onLogout:()=>void;managed?:boolean}){
+export function OrganizationPanel({account,onAccountUpdate,onSecurity,onLogout,managed=false}:{account:Account;onAccountUpdate:(a:Account)=>void;onSecurity:()=>void;onLogout:()=>void;managed?:boolean}){
   const [overview,setOverview]=useState<Overview|null>(null)
   const [selected,setSelected]=useState('')
   const [detail,setDetail]=useState<Detail|null>(null)
@@ -35,6 +37,7 @@ export function OrganizationPanel({onBack,onSecurity,onLogout,managed=false}:{on
   const [credentials,setCredentials]=useState<Credentials|null>(null)
   const [editMember,setEditMember]=useState<Member|null>(null)
   const [dark,setDark]=useState(readTheme)
+  const [profileOpen,setProfileOpen]=useState(false)
   const [cancelInvite,setCancelInvite]=useState('')
   useEffect(()=>persistTheme(dark),[dark])
   const lock=useRef(false)
@@ -58,8 +61,8 @@ export function OrganizationPanel({onBack,onSecurity,onLogout,managed=false}:{on
   },[selected,revision])
 
   function clearForms(){setRoleForm(false);setInviteForm(false);setEditMember(null);setCredentials(null);setCancelInvite('')}
-  function choose(id:string){clearForms();setError('');setSuccess('');setTab('overview');setSelected(id)}
-  function go(next:Tab){if(lock.current)return;clearForms();setError('');setSuccess('');setTab(next);window.scrollTo(0,0)}
+  function choose(id:string){setProfileOpen(false);clearForms();setError('');setSuccess('');setTab('overview');setSelected(id)}
+  function go(next:Tab){if(lock.current)return;setProfileOpen(false);clearForms();setError('');setSuccess('');setTab(next);window.scrollTo(0,0)}
   async function mutate<T>(path:string,data:Record<string,unknown>,message:string,done?:(result:T)=>void){
     if(lock.current||loading)return
     lock.current=true;setBusy(true);setError('');setSuccess('')
@@ -75,12 +78,13 @@ export function OrganizationPanel({onBack,onSecurity,onLogout,managed=false}:{on
   const canManage=Boolean(org?.founder&&overview?.strong)
   const canReadTeam=Boolean((overview?.strong||managed)&&org?.permissions.includes('team.read'))
   return <div className={'org-page'+(dark?' org-dark':'')}>
-    <header className="org-header"><button aria-label="Retour au compte" onClick={onBack} disabled={busy}><ArrowLeft size={21}/></button><img src="/warimara.svg" alt="" width="38" height="38"/><div><strong>Wari<span>Mara</span></strong><small>Mon organisation</small></div><button className="org-refresh" aria-label={dark?"Activer le mode clair":"Activer le mode sombre"} aria-pressed={dark} onClick={()=>setDark(v=>!v)}>{dark?<Sun size={20}/>:<Moon size={20}/>}</button><button aria-label="Actualiser" disabled={busy||loading} onClick={()=>{setError('');setRevision(v=>v+1)}}><RefreshCw size={19}/></button><button aria-label="Se déconnecter" disabled={busy} onClick={onLogout}><LogOut size={19}/></button></header>
+    <WorkspaceHeader employee={managed||org?.founder===false} dark={dark} busy={busy} loading={loading} profileOpen={profileOpen} onTheme={()=>setDark(v=>!v)} onRefresh={()=>{setError('');setRevision(v=>v+1)}} onProfile={()=>{if(lock.current)return;setProfileOpen(v=>!v);window.scrollTo(0,0)}} onLogout={onLogout}/>
     <main className="org-main">
-      <section className="org-intro"><div><p className="org-eyebrow">Espace professionnel</p><h1>Mon organisation</h1><p>Gérez votre activité, vos points de service et votre équipe.</p></div></section>
+      {profileOpen?<WorkspaceProfile account={account} org={org} onUpdate={onAccountUpdate} onSecurity={onSecurity} onLogout={onLogout} onBack={()=>setProfileOpen(false)}/>:<>
+      <section className="org-intro"><div><p className="org-eyebrow">Espace professionnel</p><h1>{managed||org?.founder===false?'Mon espace de travail':'Mon organisation'}</h1><p>{managed||org?.founder===false?'Retrouvez vos outils et les accès attribués par votre responsable.':'Gérez votre activité, vos points de service et votre équipe.'}</p></div></section>
       {error&&<div className="auth-feedback error" role="alert"><CircleAlert size={20}/><span>{error}</span></div>}
       {success&&<div className="auth-feedback success" role="status"><CheckCircle2 size={20}/><span>{success}</span></div>}
-      {overview&&overview.organizations.length>0&&<label className="org-select-label">Organisation actuelle<select value={selected} onChange={e=>choose(e.target.value)} disabled={busy||loading}>{overview.organizations.map(o=><option key={o.id} value={o.id}>{o.name} · {o.founder?'Fondateur':'Employé'}</option>)}</select></label>}
+      {overview&&<OrganizationChooser organizations={overview.organizations} selected={selected} disabled={busy||loading} onChoose={choose}/>}
       {loading?<div className="org-card" role="status">Chargement de votre organisation…</div>:!org?<div className="org-card">Aucune organisation accessible. Contactez votre responsable.</div>:<>
         {tab==='overview'&&<><OrganizationHero org={org} onNavigate={go} disabled={busy}/><SubscriptionNotice org={org} onNavigate={go} disabled={busy}/></>}
         {org.founder&&!canManage&&<div className="org-notice security"><ShieldCheck size={20}/><div><strong>Sécurisez votre compte</strong><p>Vérification téléphonique et double authentification obligatoires pour administrer les rôles et employés.</p><button className="org-link" onClick={onSecurity}>Configurer la sécurité</button></div></div>}
@@ -96,7 +100,7 @@ export function OrganizationPanel({onBack,onSecurity,onLogout,managed=false}:{on
           {canManage&&roleForm&&<form className="auth-form org-edit" onSubmit={saveRole}><div className="org-card-title"><h2>{editRole?'Modifier le rôle':'Nouveau rôle'}</h2><button type="button" className="org-icon" aria-label="Fermer" onClick={()=>setRoleForm(false)} disabled={busy}><X size={20}/></button></div><label>Nom du rôle<input value={roleName} onChange={e=>setRoleName(e.target.value)} maxLength={80} required disabled={busy} placeholder="Ex. Caissier"/></label>{editRole&&<p>Les changements de permissions s’appliquent à tous les employés utilisant ce rôle.</p>}<PermissionPicker catalog={overview?.catalog||{}} chosen={chosen} onChange={setChosen} disabled={busy}/><button className="auth-primary" disabled={busy}>{busy?'Enregistrement…':'Enregistrer le rôle'}</button></form>}
         </section>}
         {tab==='team'&&canManage&&editMember&&<EmployeeProfile key={editMember.id} orgId={selected} memberId={editMember.id} roles={detail.roles} catalog={overview?.catalog||{}} onEditRole={r=>{go('roles');openRole(r)}} onBack={()=>{setEditMember(null);setRevision(v=>v+1)}}/>}
-        {tab==='team'&&(!editMember||!canManage)&&<section className="org-card"><div className="org-card-title"><div><h2>Mon équipe</h2><p>Créez vos comptes employés et attribuez leurs accès.</p></div>{canManage&&<button className="auth-primary org-add-employee" disabled={busy||!detail.roles.length||!['active','trial'].includes(org.access)} onClick={()=>{setCredentials(null);setInviteForm(true);window.requestAnimationFrame(()=>document.getElementById('org-invite-form')?.scrollIntoView({block:'start',behavior:'smooth'}))}}><Plus size={18}/> Ajouter un employé</button>}</div>
+        {tab==='team'&&(!editMember||!canManage)&&<section className="org-card"><div className="org-card-title"><div><h2>Mon équipe</h2><p>{org.founder?'Créez vos comptes employés et attribuez leurs accès.':'Consultez les membres de votre équipe autorisés.'}</p></div>{canManage&&<button className="auth-primary org-add-employee" disabled={busy||!detail.roles.length||!['active','trial'].includes(org.access)} onClick={()=>{setCredentials(null);setInviteForm(true);window.requestAnimationFrame(()=>document.getElementById('org-invite-form')?.scrollIntoView({block:'start',behavior:'smooth'}))}}><Plus size={18}/> Ajouter un employé</button>}</div>
           {!canReadTeam?<p>Accès réservé aux membres autorisés et sécurisés.</p>:<MemberDirectory key={selected} organizationId={selected} revision={revision} disabled={busy} render={m=><EmployeeCard key={m.id} member={m} role={detail.roles.find(r=>r.id===m.role_id)?.name} disabled={busy} onOpen={canManage&&!m.founder?()=>{setEditMember(m);window.scrollTo(0,0)}:undefined}/>} />}
           {canManage&&!detail.roles.length&&<div className="org-notice security"><ShieldCheck size={20}/><div><strong>Créez un rôle avant d’ajouter un employé.</strong><button className="org-link" onClick={()=>{go('roles');openRole(null)}}>Créer un rôle <ChevronRight size={16}/></button></div></div>}
           {canManage&&inviteForm&&<ManagedEmployeeForm key={selected} orgId={selected} roles={detail.roles} busy={busy} onCancel={()=>setInviteForm(false)} onCreate={data=>void mutate<Credentials>(selected+'/members/create/',data,'Employé créé et affecté.',r=>{setCredentials(r);setInviteForm(false)})}/>}
@@ -104,6 +108,7 @@ export function OrganizationPanel({onBack,onSecurity,onLogout,managed=false}:{on
           {canManage&&!['active','trial'].includes(org.access)&&<p>Un abonnement ou essai actif est nécessaire pour créer un employé.</p>}
           {canManage&&detail.invitations.length>0&&<><h2 className="org-subtitle">Anciennes invitations en attente</h2>{detail.invitations.length?detail.invitations.map(i=><div className="org-role" key={i.id}><div><strong>{i.phone}</strong><small>{detail.roles.find(r=>r.id===i.role_id)?.name} · expire le {new Date(i.expires_at).toLocaleDateString('fr-FR')}</small></div><button className="org-link" disabled={busy} onClick={()=>setCancelInvite(i.id)}>Annuler</button>{cancelInvite===i.id&&<div className="org-confirm-inline" role="group" aria-label="Confirmer l’annulation"><p>Ce code ne pourra plus être utilisé.</p><button className="org-outline" disabled={busy} onClick={()=>setCancelInvite('')}>Retour</button><button className="org-danger" disabled={busy} onClick={()=>void mutate(selected+'/invitations/'+i.id+'/cancel/',{},'Invitation annulée.',()=>setCancelInvite(''))}>Confirmer</button></div>}</div>):<p>Aucune invitation en attente.</p>}</>}
         </section>}
+      </>}
       </>}
     </main>
   </div>
