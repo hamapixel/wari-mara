@@ -4,7 +4,7 @@ from django.http import JsonResponse
 from accounts.views import error,field
 from .views import endpoint,record
 from .access import is_founder,permissions,verified,managed_ready,managed_account
-from .models import Kiosk,KioskAssignment,Membership,OrganizationEvent
+from .models import Kiosk,KioskAssignment,Membership,OrganizationEvent,CashSession
 from subscriptions.service import access_data,capacity_available,entitlement,limits
 
 def visible(org,member):
@@ -85,6 +85,8 @@ def update(request,data,org,member,kiosk_id):
     name,location=fields(data)
     active=data.get("active")
     if type(active) is not bool:return error("Statut invalide.")
+    if not active and CashSession.objects.filter(kiosk=k,closed_at__isnull=True).exists():
+        return error("Clôturez la caisse ouverte avant de fermer ce kiosque.",409)
     if active and not k.active:
         if not professional(org):return error("Abonnement ou essai actif requis.",409)
         if not capacity_available(org,"kiosks"):return error("Quota de kiosques atteint.",409)
