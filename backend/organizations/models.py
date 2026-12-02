@@ -140,3 +140,53 @@ class MobileMoneyChange(models.Model):
 
     class Meta:
         ordering = ["-created_at","-id"]
+
+
+class CashSession(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kiosk = models.ForeignKey(Kiosk,on_delete=models.PROTECT,related_name="cash_sessions")
+    business_date = models.DateField()
+    opened_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+")
+    opened_at = models.DateTimeField(auto_now_add=True)
+    opening_amount = models.PositiveBigIntegerField()
+    opening_note = models.CharField(max_length=300,blank=True)
+    version = models.PositiveIntegerField(default=0)
+    closed_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+",null=True,blank=True)
+    closed_at = models.DateTimeField(null=True,blank=True)
+    expected_close = models.PositiveBigIntegerField(null=True,blank=True)
+    counted_close = models.PositiveBigIntegerField(null=True,blank=True)
+    closing_counts = models.JSONField(default=dict)
+    closing_note = models.CharField(max_length=300,blank=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+",null=True,blank=True)
+    approved_at = models.DateTimeField(null=True,blank=True)
+    approval_note = models.CharField(max_length=300,blank=True)
+
+    class Meta:
+        ordering = ["-business_date","-opened_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["kiosk","business_date"],name="cash_one_session_per_day"),
+            models.UniqueConstraint(fields=["kiosk"],condition=models.Q(closed_at__isnull=True),name="cash_one_open_per_kiosk"),
+            models.CheckConstraint(condition=models.Q(opening_amount__lte=999999999999),name="cash_opening_range"),
+            models.CheckConstraint(condition=models.Q(closed_at__isnull=True,closed_by__isnull=True,expected_close__isnull=True,counted_close__isnull=True)|models.Q(closed_at__isnull=False,closed_by__isnull=False,expected_close__isnull=False,counted_close__isnull=False),name="cash_close_complete"),
+            models.CheckConstraint(condition=models.Q(approved_at__isnull=True,approved_by__isnull=True)|models.Q(approved_at__isnull=False,approved_by__isnull=False,closed_at__isnull=False),name="cash_approval_complete"),
+        ]
+
+    @property
+    def reference(self):
+        return f"CA-{self.kiosk.reference}-{self.business_date:%Y%m%d}"
+
+class CashEntry(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    session = models.ForeignKey(CashSession,on_delete=models.PROTECT,related_name="entries")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    direction = models.CharField(max_length=3,choices=[("in","Entrée"),("out","Sortie")])
+    amount = models.PositiveBigIntegerField()
+    reason = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at","-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(direction__in=["in","out"]),name="cash_entry_direction"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0,amount__lte=999999999999),name="cash_entry_amount"),
+        ]

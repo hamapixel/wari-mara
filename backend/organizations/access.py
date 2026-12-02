@@ -9,6 +9,7 @@ CATALOG = {
     "cash.read": "Consulter les soldes",
     "cash.open": "Ouvrir une caisse",
     "cash.close": "Clôturer une caisse",
+    "cash.move": "Enregistrer une entrée ou sortie d’espèces",
     "deposit.create": "Enregistrer un dépôt",
     "withdrawal.create": "Enregistrer un retrait",
     "expense.create": "Enregistrer une dépense",

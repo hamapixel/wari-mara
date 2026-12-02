@@ -19,7 +19,9 @@ from accounts.views import account_data, error, field, payload, rate_response
 from .access import CATALOG, is_founder, permissions, privileged, verified, managed_ready, managed_account
 from .models import Organization, Role, Membership, Invitation, OrganizationEvent
 
-def endpoint(method, scoped=False, permission=None, founder=False, strong=False, write_action="org-write"):
+def endpoint(method, scoped=False, permission=None, founder=False, strong=False, write_action="org-write", financial_write=False):
+    if financial_write and (method != "POST" or not scoped or not permission or founder or strong):
+        raise ValueError("Invalid financial endpoint configuration")
     def decorate(fn):
         @never_cache
         @csrf_protect
@@ -49,7 +51,9 @@ def endpoint(method, scoped=False, permission=None, founder=False, strong=False,
                         if not user.is_active or user.is_staff or user.is_superuser or user.password != request.user.password or user.session_generation != request.user.session_generation:
                             return error("Reconnectez-vous.",401)
                         request.user = user
-                        if managed_account(user):return error("Action administrative interdite.",403)
+                        if managed_account(user):
+                            if not financial_write:return error("Action administrative interdite.",403)
+                            if not managed_ready(user):return error("Accès employé non autorisé.",403)
                         state = security_state(user)
                         if state and state.totp_nonce and not has_mfa_session(request,state):
                             return error("Reconnectez-vous.",401)
