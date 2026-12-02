@@ -1,5 +1,26 @@
 <!doctype html>
 <html lang="fr">
-<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="theme-color" content="#064E3B" /><title>WariMara — Votre argent, bien géré</title></head>
-<body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#064E3B" />
+<link rel="icon" type="image/svg+xml" href="/warimara.svg" />
+<title>WariMara — Votre argent, bien géré</title>
+<style>
+html,body{margin:0;min-height:100%}
+.boot-screen{min-height:100vh;min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;font-family:system-ui,sans-serif;color:white;background:radial-gradient(ellipse at 50% 20%,#0c8b63 0%,#064e3b 65%)}
+.boot-screen img{width:88px;height:88px;border-radius:24px;box-shadow:0 12px 40px #002e3250}
+.boot-name{font-size:32px;font-weight:600;letter-spacing:-1px;margin:18px 0 4px}.boot-name span{color:#ffc328}
+.boot-tagline{color:#d5f4e7;font-size:14px;margin:0}
+.boot-status{display:flex;align-items:center;gap:9px;font-size:13px;color:#d5f4e7;margin-top:32px}
+.boot-spinner{width:18px;height:18px;border:2px solid #ffffff40;border-top-color:#ffc328;border-radius:50%;animation:boot-spin .8s linear infinite}
+.boot-help{color:#d5f4e7;font-size:12px;margin-top:16px}
+@keyframes boot-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.boot-spinner{animation:none;border-color:#ffc328}}
+</style>
+</head>
+<body>
+<div id="root"><div class="boot-screen" role="status" aria-live="polite"><img src="/warimara.svg" width="88" height="88" alt="" /><p class="boot-name">Wari<span>Mara</span></p><p class="boot-tagline">Votre argent, bien géré.</p><div class="boot-status"><span class="boot-spinner" aria-hidden="true"></span>Chargement de votre espace…</div><a class="boot-help" href="/">Recharger si nécessaire</a><noscript><p>Activez JavaScript pour utiliser WariMara.</p></noscript></div></div>
+<script type="module" src="/src/main.tsx"></script>
+</body>
 </html>
