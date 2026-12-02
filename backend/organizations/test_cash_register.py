@@ -174,3 +174,85 @@ def test_concurrent_moves_with_same_version_cannot_double_book(client):
     assert sorted(result)==[201,409]
     assert CashEntry.objects.count()==1
     assert client.get(BASE+path(org,k)).json()["session"]["expected"]==105000
+
+
+def test_reopening_preserves_previous_closure_and_pending_discrepancy(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    row=open_row(client,org,k,100000)
+    closed=mutate(client,org,k,row,"close",counts={"note_10000":9},reason="Manque constaté").json()["session"]
+    assert closed["difference"]==-10000 and closed["status"]=="pending"
+    current=client.get(BASE+path(org,k)).json()
+    assert current["can_open"] and current["can_reopen"] and current["previous_counted"]==90000
+    assert current["previous_session_id"]==closed["id"]
+    assert send(client,path(org,k,"open/"),{"opening_amount":90000,"previous_session_id":str(__import__("uuid").uuid4())}).status_code==409
+    r=send(client,path(org,k,"open/"),{"opening_amount":90000,"previous_session_id":closed["id"]})
+    assert r.status_code==201,r.content
+    second=r.json()["session"]
+    assert second["session_number"]==2 and second["reference"]==closed["reference"]+"-S0002"
+    assert second["expected"]==90000 and second["id"]!=closed["id"]
+    assert send(client,path(org,k,"open/"),{"opening_amount":90000}).status_code==409
+    assert mutate(client,org,k,closed,"move",direction="out",amount=1,reason="Écriture interdite").status_code==409
+    assert CashSession.objects.get(pk=closed["id"]).counted_close==90000
+    assert client.get(BASE+path(org,k,"history/"),{"state":"pending"}).json()["total"]==1
+    assert client.get(BASE+path(org,k)).json()["session"]["id"]==second["id"]
+
+def test_daily_report_counts_opening_once_including_adjustments_and_discrepancies(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    first=open_row(client,org,k,100000)
+    moved=mutate(client,org,k,first,"move",direction="in",amount=20000,reason="Apport espèces").json()["session"]
+    closed=mutate(client,org,k,moved,"close",counts={"note_10000":11},reason="Manque constaté").json()["session"]
+    assert send(client,path(org,k,"open/"),{"opening_amount":115000}).status_code==400
+    second=send(client,path(org,k,"open/"),{"opening_amount":115000,"reason":"Apport entre sessions","previous_session_id":closed["id"]}).json()["session"]
+    second=mutate(client,org,k,second,"move",direction="out",amount=20000,reason="Retrait espèces").json()["session"]
+    report_url=BASE+path(org,k,"daily-report/")
+    params={"date":first["date"]}
+    report=client.get(report_url,params).json()
+    s=report["summary"]
+    assert s=={"session_count":2,"pending_count":1,"has_open":True,"first_opening":100000,"incoming":20000,"outgoing":20000,"reopening_adjustments":5000,"discrepancies":-10000,"last_expected":95000,"last_counted":None,"ending_balance":95000}
+    assert [x["session_number"] for x in report["sessions"]]==[1,2]
+    assert mutate(client,org,k,second,"close",counts={"note_10000":9,"note_5000":1}).status_code==200
+    s=client.get(report_url,params).json()["summary"]
+    assert not s["has_open"] and s["last_counted"]==95000
+    assert s["ending_balance"]==s["first_opening"]+s["incoming"]-s["outgoing"]+s["reopening_adjustments"]+s["discrepancies"]
+    assert client.get(BASE+path(org,k,closed["id"]+"/report/")).json()["session"]["counted"]==110000
+    b,m=agent(client,org,k,["kiosks.read","cash.read","reports.read"])
+    assert b.get(report_url,params).status_code==403
+
+def test_reopening_number_resets_next_business_day(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    first=open_row(client,org,k,0)
+    assert mutate(client,org,k,first,"close",counts={}).status_code==200
+    second=open_row(client,org,k,0)
+    assert second["session_number"]==2
+    assert mutate(client,org,k,second,"close",counts={}).status_code==200
+    with patch("organizations.cash_views.business_day",return_value=business_day()+timedelta(days=1)):
+        current=client.get(BASE+path(org,k)).json()
+        assert current["can_open"] and not current["can_reopen"] and current["previous_counted"]==0
+        third=open_row(client,org,k,0)
+        assert third["session_number"]==1 and third["reference"]!=first["reference"]
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_reopen_only_one_new_session(client):
+    if connection.vendor!="postgresql":pytest.skip("PostgreSQL row locks required")
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    row=open_row(client,org,k,0)
+    assert mutate(client,org,k,row,"close",counts={}).status_code==200
+    cookies=client.cookies
+    gate=Barrier(2)
+    def attempt(_):
+        close_old_connections()
+        try:
+            b=Client()
+            b.cookies=cookies.copy()
+            gate.wait(timeout=10)
+            return send(b,path(org,k,"open/"),{"opening_amount":0,"previous_session_id":row["id"]}).status_code
+        finally:close_old_connections()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        result=list(pool.map(attempt,range(2)))
+    assert sorted(result)==[201,409]
+    assert CashSession.objects.filter(kiosk=k).count()==2
+    assert CashSession.objects.get(kiosk=k,closed_at__isnull=True).session_number==2

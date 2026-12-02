@@ -179,3 +179,24 @@ def test_operation_actions_require_current_cash_owner_and_are_distinct_from_manu
     assert session(b,org,k)["can_operate"] is False
     assert send(b,txpath(org,k,"deposit/"),body(a,row)).status_code==403
     assert MobileOperation.objects.count()==0 and CashEntry.objects.count()==0
+
+
+def test_transactions_after_reopening_keep_unique_references_and_electronic_balance(client):
+    org,k,a,row=prepare(client)
+    first=send(client,txpath(org,k,"deposit/"),body(a,row,10000,"REOPEN-1")).json()["operation"]
+    assert mutate(client,org,k,session(client,org,k),"close",counts={"note_10000":11}).status_code==200
+    second=open_row(client,org,k,110000)
+    assert second["session_number"]==2
+    assert send(client,txpath(org,k,"deposit/"),body(a,second,10000,"REOPEN-1")).status_code==409
+    r=send(client,txpath(org,k,"withdrawal/"),body(a,second,5000,"REOPEN-2"))
+    assert r.status_code==201,r.content
+    tx=r.json()["operation"]
+    assert tx["reference"]==first["reference"].rsplit("-",1)[0]+"-S0002-0001"
+    assert tx["electronic_before"]==90000 and tx["electronic_after"]==95000
+    assert tx["cash_before"]==110000 and tx["cash_after"]==105000
+    assert client.get(BASE+txpath(org,k),{"q":tx["reference"]}).json()["total"]==1
+    assert client.get(BASE+txpath(org,k),{"q":first["reference"]}).json()["total"]==1
+    data=client.get(BASE+txpath(org,k),{"start":row["date"],"end":row["date"]}).json()
+    assert data["total"]==2 and data["summary"]["cash_net"]=="5000"
+    daily=client.get(BASE+path(org,k,"daily-report/"),{"date":row["date"]}).json()["summary"]
+    assert daily["first_opening"]==100000 and daily["incoming"]==10000 and daily["outgoing"]==5000 and daily["ending_balance"]==105000
