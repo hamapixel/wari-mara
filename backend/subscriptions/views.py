@@ -20,7 +20,7 @@ def plan_data(p):
 def receipt_data(r):
     p=getattr(r,"period",None)
     refund=getattr(r,"refund",None)
-    return {"id":str(r.pk),"organization_id":str(r.organization_id),"organization":r.organization.name,
+    return {"id":str(r.pk),"reference":r.reference,"organization_id":str(r.organization_id),"organization":r.organization.name,
             "plan":r.plan_name,"months":r.months,"amount":r.amount,"method":"cash","received_at":r.received_at.isoformat(),
             "received_by":r.received_by.get_full_name(),"activated":bool(p) and not refund,"refund":{"amount":refund.amount,"reason":refund.reason,"date":refund.refunded_at.isoformat()} if refund else None,"starts_at":p.starts_at.isoformat() if p else None,
             "ends_at":p.ends_at.isoformat() if p else None}
@@ -59,7 +59,7 @@ def save_plan(request,data,plan_id=None):
 def receipts(request):
     qs=CashReceipt.objects.select_related("organization","received_by","period","refund")
     q=request.GET.get("q","").strip()
-    if q:qs=qs.filter(Q(organization__name__icontains=q)|Q(plan_name__icontains=q))
+    if q:qs=qs.filter(Q(organization__name__icontains=q)|Q(plan_name__icontains=q)|Q(reference__icontains=q))
     return paginate(request,qs,receipt_data)
 
 @protected

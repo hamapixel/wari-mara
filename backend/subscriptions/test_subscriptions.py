@@ -251,3 +251,35 @@ def test_client_receipt_history_and_cross_organization(client):
     assert other.get(f"/api/v1/billing/{other_org.pk}/receipts/{r['id']}/").status_code==404
     assert c.get(B+"report/").status_code==403
     assert client.get(B+"report/?start=2020-01-01&end=2026-01-01").status_code==400
+
+
+def test_receipt_public_reference_is_sequential_stable_and_searchable(client):
+    from .models import ReceiptSequence
+    c,u,org,p=setup_billing(client)
+    data=body(org,p)
+    first=send(client,"receipts/collect/",data)
+    assert first.status_code==201
+    r=first.json()["receipt"]
+    year=CashReceipt.objects.get(pk=r["id"]).received_at.year
+    assert r["reference"]==f"WM-{year}-000001"
+    assert send(client,"receipts/collect/",data).json()["receipt"]["reference"]==r["reference"]
+    assert send(client,f"receipts/{r['id']}/activate/",{}).json()["receipt"]["reference"]==r["reference"]
+    second=collect(client,org,p)
+    assert second["reference"]==f"WM-{year}-000002"
+    assert ReceiptSequence.objects.get(pk=year).last_number==2
+    assert client.get(B+"receipts/",{"q":r["reference"]}).json()["total"]==1
+    assert c.get(f"/api/v1/billing/{org.pk}/receipts/",{"q":r["reference"]}).json()["items"][0]["reference"]==r["reference"]
+    assert send(client,f"receipts/{second['id']}/refund/",{"reason":"Retour","cash_returned":True}).json()["receipt"]["reference"]==second["reference"]
+    third=collect(client,org,p)
+    assert third["reference"]==f"WM-{year}-000003"
+
+def test_receipt_sequence_restarts_each_calendar_year(client):
+    from .models import ReceiptSequence
+    c,u,org,p=setup_billing(client)
+    admin=User.objects.get(is_superuser=True)
+    def create(year):
+        return CashReceipt.objects.create(request_id=uuid.uuid4(),organization=org,plan=p,plan_name=p.name,months=1,amount=p.monthly_price,received_by=admin,received_at=datetime(year,1,1,tzinfo=tz.utc))
+    assert create(2026).reference=="WM-2026-000001"
+    assert create(2027).reference=="WM-2027-000001"
+    assert create(2026).reference=="WM-2026-000002"
+    assert ReceiptSequence.objects.count()==2

@@ -99,7 +99,10 @@ def client_billing(request,data,org,member):
 
 @endpoint("GET",scoped=True,founder=True)
 def client_receipts(request,data,org,member):
-    return paginate(request,CashReceipt.objects.filter(organization=org).select_related("organization","period","refund","received_by"),receipt_data)
+    qs=CashReceipt.objects.filter(organization=org).select_related("organization","period","refund","received_by")
+    query=request.GET.get("q","").strip()
+    if query:qs=qs.filter(reference__icontains=query)
+    return paginate(request,qs,receipt_data)
 
 @endpoint("GET",scoped=True,founder=True)
 def client_receipt(request,data,org,member,receipt_id):
