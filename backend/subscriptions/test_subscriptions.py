@@ -129,3 +129,19 @@ def test_calendar_months_clamp_leap_year():
     d=datetime(2028,1,31,12,tzinfo=tz.utc)
     assert add_months(d,1)==datetime(2028,2,29,12,tzinfo=tz.utc)
     assert add_months(datetime(2028,2,29,12,tzinfo=tz.utc),12)==datetime(2029,2,28,12,tzinfo=tz.utc)
+
+
+def test_receipt_detail_returns_fresh_activation_and_protects_access(client):
+    c,u,org,p=setup_billing(client)
+    r=collect(client,org,p)
+    url=B+f"receipts/{r['id']}/"
+    assert Client().get(url).status_code==403
+    assert c.get(url).status_code==403
+    first=client.get(url)
+    assert first.status_code==200 and first.json()["receipt"]["activated"] is False
+    assert "no-store" in first.headers["Cache-Control"]
+    assert send(client,f"receipts/{r['id']}/activate/",{}).status_code==200
+    fresh=client.get(url).json()["receipt"]
+    assert fresh["id"]==r["id"] and fresh["amount"]==r["amount"]
+    assert fresh["activated"] and fresh["starts_at"] and fresh["ends_at"]
+    assert client.get(B+f"receipts/{uuid.uuid4()}/").status_code==404

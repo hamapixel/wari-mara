@@ -7,3 +7,6 @@
 - Le premier lot ne gère pas encore les remises, remboursements/annulations, paiements partiels, essais gratuits, limites par plan, notifications programmées d'expiration, relevés détaillés de période et exports. Ne pas utiliser pour des encaissements réels avant finalisation de ces contrôles et validation production. Les quotas seront appliqués côté serveur avec les modules concernés. Aucun droit financier activé hors de la garde métier.
 - Pas de changement des secrets ni de la configuration des sessions P04.
 - Valider migrations, tests, build, audits, affichage mobile/sombre et impression avant fusion.
+
+## Aperçu du reçu
+Le bouton Voir le reçu ouvre un écran interne dédié, recharge le détail via l'API protégée, conserve la recherche et la page au retour. Le document reste sur fond blanc en mode sombre. L'impression native du navigateur exclut le menu, le tableau de bord, les boutons et l'historique ; possibilité d'enregistrer en PDF via la boîte d'impression. Validation manuelle nécessaire sur PC et mobile. Aucun nouveau paiement n'est créé par la consultation ou l'impression.
