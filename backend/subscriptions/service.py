@@ -43,7 +43,7 @@ def access_data(org, now=None):
     return {"access":"pending","plan":None,"ends_at":None}
 
 def usage(org):
-    return {"employees":org.memberships.filter(active=True).exclude(user_id=org.founder_id).count(),"roles":org.roles.count(),"kiosks":0}
+    return {"employees":org.memberships.filter(active=True).exclude(user_id=org.founder_id).count(),"roles":org.roles.count(),"kiosks":org.kiosks.filter(active=True).count()}
 
 def limits(plan):
     return {"employees":plan.max_employees,"roles":plan.max_roles,"kiosks":plan.max_kiosks} if plan else {"employees":None,"roles":None,"kiosks":None}

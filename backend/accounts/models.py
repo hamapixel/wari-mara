@@ -16,10 +16,13 @@ class AccountProfile(models.Model):
     class Kind(models.TextChoices):
         INDEPENDENT = "independent", "Agent indépendant"
         OWNER = "owner", "Propriétaire"
+        EMPLOYEE = "employee", "Employé"
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="account_profile")
     activity_name = models.CharField(max_length=120)
     kind = models.CharField(max_length=20, choices=Kind.choices)
+    contact_phone = models.CharField(max_length=16,blank=True)
+    temporary_until = models.DateTimeField(null=True,blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     # Self-declared account kind is not a permission or a verified identity.

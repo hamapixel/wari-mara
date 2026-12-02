@@ -1,0 +1,21 @@
+import {describe,it,expect} from 'vitest'
+import {createElement} from 'react'
+import {renderToStaticMarkup} from 'react-dom/server'
+import {WorkspaceHeader,WorkspaceProfile,OrganizationChooser} from './WorkspaceProfile'
+import {OrganizationNavigation,OrganizationHero,SubscriptionNotice,OrganizationOverview} from './OrganizationOverview'
+import type {Account} from './auth'
+import type {Organization,Detail} from './organizations'
+const noop=()=>{}
+const founder:Account={id:'founder',first_name:'Test',last_name:'Fondateur',phone:'+22370123456',activity_name:'Test Cash',kind:'owner',access:'pending',phone_verified:true,email:'',email_verified:false,mfa_enabled:true}
+const employee:Account={...founder,id:'employee',kind:'employee',employee_login:'WM-0123456789',must_change_password:false,phone_verified:false,mfa_enabled:false}
+const org:Organization={id:'org',name:'Test Cash',kind:'owner',founder:true,permissions:['kiosks.read','team.read'],access:'active',plan:'Pro',ends_at:'2027-12-02T00:00:00Z'}
+const memberOrg:Organization={...org,founder:false,permissions:['cash.read']}
+const profile={onUpdate:noop,onSecurity:noop,onLogout:noop,onBack:noop}
+describe('Finition de l’espace professionnel',()=>{
+ it.each([false,true])('affiche le profil et la déconnexion sans flèche principale (employé=%s)',isEmployee=>{const html=renderToStaticMarkup(createElement(WorkspaceHeader,{employee:isEmployee,dark:false,busy:false,loading:false,profileOpen:false,onTheme:noop,onRefresh:noop,onProfile:noop,onLogout:noop}));expect(html).toContain('aria-label="Mon profil"');expect(html).toContain('aria-label="Se déconnecter"');expect(html).not.toContain('Retour');expect(html).toContain(isEmployee?'Mon espace de travail':'Mon organisation')})
+ it('ne montre le sélecteur que pour plusieurs organisations',()=>{const props={selected:org.id,disabled:false,onChoose:noop};expect(renderToStaticMarkup(createElement(OrganizationChooser,{...props,organizations:[org]}))).toBe('');const html=renderToStaticMarkup(createElement(OrganizationChooser,{...props,organizations:[org,{...memberOrg,id:'second'}]}));expect(html).toContain('<select');expect(html.match(/<option/g)).toHaveLength(2)})
+ it('présente les informations et le changement de mot de passe de l’employé',()=>{const html=renderToStaticMarkup(createElement(WorkspaceProfile,{...profile,account:employee,org:memberOrg}));expect(html).toContain('WM-0123456789');expect(html).toContain('Modifier mon mot de passe');expect(html).toContain('Retour à mon espace');expect(html).not.toContain('Paramètres de sécurité')})
+ it('conserve la sécurité MFA du fondateur',()=>{const html=renderToStaticMarkup(createElement(WorkspaceProfile,{...profile,account:founder,org}));expect(html).toContain('Double authentification');expect(html).toContain('Activée');expect(html).toContain('Paramètres de sécurité');expect(html).not.toContain('Identifiant professionnel')})
+ it('masque les détails commerciaux pour un employé tout en signalant un accès bloqué',()=>{const props={org:memberOrg,onNavigate:noop,disabled:false};const html=renderToStaticMarkup(createElement(OrganizationHero,props));expect(html).toContain('Accès professionnel actif');expect(html).not.toContain('Abonnement actif');expect(renderToStaticMarkup(createElement(SubscriptionNotice,props))).toBe('');const blocked=renderToStaticMarkup(createElement(SubscriptionNotice,{...props,org:{...memberOrg,access:'expired'}}));expect(blocked).toContain('Contactez votre responsable');expect(blocked).not.toContain('Échéance');expect(blocked).not.toContain('Pro</')})
+ it('évite une navigation à un seul onglet et les cartes vides pour un employé',()=>{const props={org:memberOrg,onNavigate:noop,disabled:false};expect(renderToStaticMarkup(createElement(OrganizationNavigation,{...props,tab:'overview'}))).toBe('');const detail:Detail={organization:memberOrg,roles:[],members:[],invitations:[],events:[]};const html=renderToStaticMarkup(createElement(OrganizationOverview,{...props,detail,catalog:{'cash.read':'Soldes'},verified:true,canReadTeam:false,revision:0,eventNames:{}}));expect(html).toContain('Votre espace est prêt');expect(html).not.toContain('Aucune activité à afficher');expect(html).not.toContain('Accès rapides');expect(html).toContain('Voir les 1 permissions')})
+})

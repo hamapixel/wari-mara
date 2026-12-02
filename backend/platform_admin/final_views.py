@@ -48,7 +48,7 @@ def review(request,data,user_id):
     reason=field(data,"reason",240)
     if status not in ("pending","approved","rejected"):
         return error("Décision invalide.")
-    target=User.objects.select_for_update().filter(pk=user_id,is_staff=False,is_superuser=False,account_profile__isnull=False).first()
+    target=User.objects.select_for_update().filter(pk=user_id,is_staff=False,is_superuser=False,account_profile__isnull=False).exclude(account_profile__kind="employee").first()
     if not target:
         return error("Client introuvable.",404)
     state=security_state(target)

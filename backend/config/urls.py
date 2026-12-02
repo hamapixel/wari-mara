@@ -16,6 +16,7 @@ urlpatterns = [
     path("api/v1/auth/register/", auth_views.register),
     path("api/v1/auth/login/", auth_views.sign_in),
     path("api/v1/auth/logout/", auth_views.sign_out),
+    path("api/v1/auth/employee/password/",security_views.employee_password),
     path("api/v1/auth/email/send/", security_views.send_email_code),
     path("api/v1/auth/email/confirm/", security_views.confirm_email),
     path("api/v1/auth/phone/confirm/", security_views.confirm_phone),

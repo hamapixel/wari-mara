@@ -16,10 +16,10 @@ from accounts.models import User
 from accounts.security import security_state, has_mfa_session
 from accounts.identity import normalize_phone
 from accounts.views import account_data, error, field, payload, rate_response
-from .access import CATALOG, is_founder, permissions, privileged, verified
+from .access import CATALOG, is_founder, permissions, privileged, verified, managed_ready, managed_account
 from .models import Organization, Role, Membership, Invitation, OrganizationEvent
 
-def endpoint(method, scoped=False, permission=None, founder=False, strong=False):
+def endpoint(method, scoped=False, permission=None, founder=False, strong=False, write_action="org-write"):
     def decorate(fn):
         @never_cache
         @csrf_protect
@@ -28,12 +28,17 @@ def endpoint(method, scoped=False, permission=None, founder=False, strong=False)
         def wrapped(request, *args, **kwargs):
             if account_data(request.user) is None:
                 return error("Connectez-vous.",401)
+            if managed_account(request.user) and not managed_ready(request.user):return error("Changez votre mot de passe provisoire.",403)
             state = security_state(request.user)
             if state and state.totp_nonce and not has_mfa_session(request,state):
                 return error("Reconnectez-vous avec votre code de sécurité.",401)
             if method == "POST":
-                limited = rate_response(request,"org-write",str(request.user.pk))
+                limited = rate_response(request,write_action,str(request.user.pk))
                 if limited is not None:
+                    if limited.status_code == 429:
+                        response = error("Limite temporaire d’actions atteinte. Vos informations sont conservées dans le formulaire. Réessayez dans quelques minutes.",429)
+                        response["Retry-After"] = limited["Retry-After"]
+                        return response
                     return limited
             try:
                 with transaction.atomic():
@@ -44,6 +49,7 @@ def endpoint(method, scoped=False, permission=None, founder=False, strong=False)
                         if not user.is_active or user.is_staff or user.is_superuser or user.password != request.user.password or user.session_generation != request.user.session_generation:
                             return error("Reconnectez-vous.",401)
                         request.user = user
+                        if managed_account(user):return error("Action administrative interdite.",403)
                         state = security_state(user)
                         if state and state.totp_nonce and not has_mfa_session(request,state):
                             return error("Reconnectez-vous.",401)
@@ -53,7 +59,7 @@ def endpoint(method, scoped=False, permission=None, founder=False, strong=False)
                         oid = kwargs.pop("org_id")
                         qs = Organization.objects
                         if method == "POST":
-                            qs = qs.select_for_update()
+                            qs = qs.select_for_update(of=('self',))
                         org = qs.filter(pk=oid,memberships__user=request.user,memberships__active=True).first()
                         if not org:
                             return error("Organisation introuvable.",404)
@@ -94,13 +100,18 @@ def invitation_data(inv):
 @endpoint("GET")
 def index(request,data):
     members = Membership.objects.select_related("organization","role").filter(user=request.user,active=True).order_by("organization__name","id")
-    return JsonResponse({"organizations":[org_data(m) for m in members],"catalog":CATALOG,"strong":privileged(request),"verified":verified(request)})
+    return JsonResponse({"organizations":[org_data(m) for m in members],"catalog":CATALOG,"strong":privileged(request),"verified":verified(request),"managed_employee":managed_account(request.user)})
 
 def serialize_member(m, viewer):
-    return {"id":str(m.pk),"name":f"{m.user.first_name} {m.user.last_name}".strip(),
-            "phone":m.user.username if is_founder(viewer) else None,
+    return {"id":str(m.pk),"reference":m.reference,"name":f"{m.user.first_name} {m.user.last_name}".strip(),
+            "phone":(m.user.account_profile.contact_phone if managed_account(m.user) else m.user.username) if is_founder(viewer) else None,
+            "employee_login":m.user.username if is_founder(viewer) and managed_account(m.user) else None,
             "role_id":str(m.role_id) if m.role_id and m.role.organization_id == m.organization_id else None,
-            "founder":is_founder(m),"active":m.active}
+            "founder":is_founder(m),"active":m.active,"account_active":m.user.is_active}
+
+def team_reader(request,org):
+    from subscriptions.service import access_data
+    return privileged(request) or (managed_ready(request.user) and access_data(org)["access"] in ("active","trial"))
 
 def member_page(request, org, viewer):
     query = request.GET.get("q", "").strip()
@@ -113,24 +124,27 @@ def member_page(request, org, viewer):
     if query:
         qs = qs.annotate(full_name=Concat("user__first_name",Value(" "),"user__last_name"))
         match = Q(full_name__icontains=query) | Q(role__organization=org,role__name__icontains=query)
+        number=query.upper().removeprefix("EMP-")
+        if number.isascii() and number.isdigit() and len(number)<=9 and query.upper().startswith("EMP-"):match |= Q(number=int(number))
         if is_founder(viewer):
             # A non-founder cannot infer hidden phone numbers through search.
             digits = query.replace(" ","").replace("-","").replace(".","")
-            match |= Q(user__username__icontains=digits or query)
+            match |= Q(user__username__icontains=digits or query)|Q(user__account_profile__contact_phone__icontains=digits or query)
         qs = qs.filter(match)
     paginator = Paginator(qs,10)
     page = paginator.get_page(int(raw_page))
     return {"members":[serialize_member(m,viewer) for m in page.object_list],
             "page":page.number,"pages":paginator.num_pages,"total":paginator.count,"page_size":10}
 
-@endpoint("GET",scoped=True,permission="team.read",strong=True)
+@endpoint("GET",scoped=True,permission="team.read")
 def list_members(request,data,org,member):
+    if not team_reader(request,org):return error("Accès sécurisé requis.",403)
     return JsonResponse(member_page(request,org,member))
 
 @endpoint("GET",scoped=True)
 def detail(request,data,org,member):
     result = {"organization":org_data(member),"roles":[],"members":[],"invitations":[],"events":[]}
-    if privileged(request) and "team.read" in permissions(member):
+    if team_reader(request,org) and "team.read" in permissions(member):
         first_page = member_page(request,org,member)
         result["members"] = first_page["members"]
         result["member_page"] = {key:value for key,value in first_page.items() if key != "members"}
@@ -179,6 +193,10 @@ def invite(request,data,org,member):
         return error("Rôle introuvable.",404)
     if phone == request.user.username:
         return error("Vous êtes déjà le fondateur.",409)
+    if Membership.objects.filter(organization=org,user__username=phone).exists():
+        return error("Cet employé appartient déjà à votre équipe.",409)
+    from subscriptions.service import capacity_available
+    if not capacity_available(org,"employees"):return error("Quota d’employés atteint.",409)
     if Invitation.objects.filter(organization=org,consumed=False,expires_at__gt=timezone.now()).count() >= 100:
         return error("Limite d’invitations en attente atteinte.",409)
     Invitation.objects.filter(organization=org,phone=phone,consumed=False).update(consumed=True)
