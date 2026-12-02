@@ -52,7 +52,7 @@ def secured(action, authenticated=True):
 
 def locked_user(request):
     user = User.objects.select_for_update().get(pk=request.user.pk)
-    if not user.is_active or user.password != request.user.password or user.is_staff or user.is_superuser:
+    if not user.is_active or user.password != request.user.password or user.session_generation != request.user.session_generation or user.is_staff or user.is_superuser:
         raise ValueError()
     state, _ = AccountSecurity.objects.get_or_create(user=user)
     if state.totp_nonce and not has_mfa_session(request, state):

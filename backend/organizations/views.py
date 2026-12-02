@@ -41,7 +41,7 @@ def endpoint(method, scoped=False, permission=None, founder=False, strong=False)
                     # Lock user first, then organization; never lock other users here.
                     if method == "POST":
                         user = User.objects.select_for_update().get(pk=request.user.pk)
-                        if not user.is_active or user.is_staff or user.is_superuser or user.password != request.user.password:
+                        if not user.is_active or user.is_staff or user.is_superuser or user.password != request.user.password or user.session_generation != request.user.session_generation:
                             return error("Reconnectez-vous.",401)
                         request.user = user
                         state = security_state(user)

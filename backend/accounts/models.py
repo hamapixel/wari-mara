@@ -1,9 +1,16 @@
 import uuid
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.utils.crypto import salted_hmac
 
 class User(AbstractUser):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    session_generation = models.CharField(max_length=64, blank=True, default="", editable=False)
+
+    def _get_session_auth_hash(self, secret=None):
+        if not self.session_generation:
+            return super()._get_session_auth_hash(secret=secret)
+        return salted_hmac("django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash", self.password + ":" + self.session_generation, secret=secret, algorithm="sha256").hexdigest()
 
 class AccountProfile(models.Model):
     class Kind(models.TextChoices):

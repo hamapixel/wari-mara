@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowLeft, ArrowRight, CheckCircle2, CircleAlert, LockKeyhole, ShieldCheck } from 'lucide-react'
 import { normalizePhone, submitAuth } from './auth'
@@ -63,6 +63,8 @@ export function RecoveryPanel({onBack,onDone}:{onBack:()=>void;onDone:()=>void})
   const {busy,error,message,run,setError}=useSecurityAction()
   const [phone,setPhone]=useState('')
   const [sent,setSent]=useState(false)
+  const [support,setSupport]=useState<{support_email:string;support_phone:string}|null>(null)
+  useEffect(()=>{const controller=new AbortController();fetch('/api/v1/support/',{cache:'no-store',signal:controller.signal}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(s=>{if(!controller.signal.aborted&&typeof s.support_email==='string'&&typeof s.support_phone==='string')setSupport(s)}).catch(()=>{});return()=>controller.abort()},[])
   async function requestCode(e:FormEvent<HTMLFormElement>) {
     const data=values(e)
     try {
@@ -79,5 +81,6 @@ export function RecoveryPanel({onBack,onDone}:{onBack:()=>void;onDone:()=>void})
     <button className="auth-back" onClick={onBack} disabled={busy}><ArrowLeft size={18}/> Connexion</button><div className="auth-state-icon"><LockKeyhole size={26}/></div><h1>Mot de passe oublié ?</h1><p className="auth-intro">La récupération utilise uniquement une adresse e-mail déjà vérifiée. Sans canal vérifié, contactez l’administration.</p>
     <Feedback error={error} message={message}/>
     {!sent?<form className="auth-form" onSubmit={requestCode}><label>Numéro de téléphone<input name="phone" type="tel" autoComplete="tel" placeholder="+223 70 00 00 00" required maxLength={24} disabled={busy}/></label><button className="auth-primary" disabled={busy}>Envoyer un code <ArrowRight size={18}/></button></form>:<form className="auth-form" onSubmit={reset}><label>Code reçu par e-mail<input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" maxLength={8} required disabled={busy}/></label><label>Nouveau mot de passe<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required disabled={busy}/></label><label>Confirmer le mot de passe<input name="confirmation" type="password" autoComplete="new-password" minLength={12} maxLength={128} required disabled={busy}/></label><label>Code de double authentification (si activée)<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} disabled={busy}/></label><button className="auth-primary" disabled={busy}>Réinitialiser le mot de passe</button><button type="button" className="auth-secondary" disabled={busy} onClick={()=>setSent(false)}>Demander un nouveau code</button></form>}
+    {support&&(support.support_email||support.support_phone)&&<div className="auth-note"><div><strong>Contacter le support</strong>{support.support_email&&<p><a href={"mailto:"+support.support_email}>{support.support_email}</a></p>}{support.support_phone&&<p><a href={"tel:"+support.support_phone}>{support.support_phone}</a></p>}</div></div>}
   </>
 }
