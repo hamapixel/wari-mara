@@ -14,3 +14,11 @@ describe('Aperçu interne des reçus',()=>{
  it('distingue un reçu payé mais non activé',()=>{const html=renderToStaticMarkup(createElement(ReceiptDocument,{receipt:{...receipt,activated:false,starts_at:null,ends_at:null}}));expect(html).toContain('En attente d’activation');expect(html).not.toContain('Début de période')})
  it('rend le retour et l’impression dans l’aperçu, hors du document',()=>{const noop=()=>{};const html=renderToStaticMarkup(createElement(ReceiptPreview,{receipt,loading:false,error:'',success:'',busy:false,confirming:false,onBack:noop,onRetry:noop,onConfirm:noop,onCancel:noop,onActivate:noop}));expect(html).toContain('Retour aux encaissements');expect(html).toContain('Imprimer le reçu');expect(html).toContain('billing-no-print');expect(html).toContain('billing-print')})
 })
+
+
+it('affiche le remboursement sans présenter le reçu comme un abonnement actif',()=>{
+ const html=renderToStaticMarkup(createElement(ReceiptDocument,{receipt:{...receipt,activated:false,refund:{amount:50000,reason:'Restitution',date:'2026-12-02T13:00:00Z'}}}))
+ expect(html).toContain('Remboursé')
+ expect(html).toContain('Restitution')
+ expect(html).not.toContain('Activation enregistrée')
+})

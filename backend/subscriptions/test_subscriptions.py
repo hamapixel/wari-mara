@@ -145,3 +145,109 @@ def test_receipt_detail_returns_fresh_activation_and_protects_access(client):
     assert fresh["id"]==r["id"] and fresh["amount"]==r["amount"]
     assert fresh["activated"] and fresh["starts_at"] and fresh["ends_at"]
     assert client.get(B+f"receipts/{uuid.uuid4()}/").status_code==404
+
+
+def test_trial_is_manual_unique_and_converts_to_paid(client):
+    from .models import Trial
+    c,u,org,p=setup_billing(client)
+    data={"organization_id":str(org.pk)}
+    assert send(client,"trial/grant/",data).status_code==409
+    assert send(client,"policy/save/",{"trial_days":91,"trial_plan":str(p.pk)}).status_code==400
+    assert send(client,"policy/save/",{"trial_days":14,"trial_plan":str(p.pk)}).status_code==200
+    assert send(c,"trial/grant/",data).status_code==403
+    assert send(client,"trial/grant/",data).status_code==201
+    assert send(client,"trial/grant/",data).status_code==409
+    t=Trial.objects.get(organization=org)
+    assert t.ends_at-t.starts_at==timedelta(days=14)
+    assert access_data(org)["access"]=="trial"
+    assert access_data(org,now=t.ends_at)["access"]=="expired"
+    assert not CashReceipt.objects.exists()
+    r=collect(client,org,p)
+    assert access_data(org)["access"]=="trial"
+    assert send(client,f"receipts/{r['id']}/activate/",{}).status_code==200
+    t.refresh_from_db()
+    assert t.converted_at and access_data(org)["access"]=="active"
+
+def test_dynamic_quota_role_and_employee_guard(client):
+    from organizations.test_organizations import secure
+    from organizations.models import Role,Membership
+    from .service import capacity_available,require_capacity
+    c,u,org,p=setup_billing(client)
+    assert send(client,f"plans/{p.pk}/",{"name":p.name,"monthly_price":5000,"annual_price":50000,"max_employees":0,"max_roles":1,"max_kiosks":1}).status_code==200
+    assert send(client,"policy/save/",{"trial_days":7,"trial_plan":str(p.pk)}).status_code==200
+    assert send(client,"trial/grant/",{"organization_id":str(org.pk)}).status_code==201
+    secure(c,u)
+    url=f"/api/v1/organizations/{org.pk}/roles/"
+    assert c.post(url,{"name":"Agent","permissions":[]},content_type="application/json").status_code==200
+    assert c.post(url,{"name":"Autre","permissions":[]},content_type="application/json").status_code==409
+    assert not capacity_available(org,"employees")
+    with pytest.raises(PermissionDenied):
+        require_capacity(org,"kiosks",used=1)
+    assert send(client,f"plans/{p.pk}/",{"name":p.name,"monthly_price":5000,"annual_price":50000,"max_roles":2}).status_code==200
+    assert c.post(url,{"name":"Autre","permissions":[]},content_type="application/json").status_code==200
+    assert Role.objects.filter(organization=org).count()==2
+    role=Role.objects.filter(organization=org).first()
+    employee=User.objects.create_user(username="+22370988888",password="Example-123456!")
+    Membership.objects.create(organization=org,user=employee,role=role,active=False)
+    m=Membership.objects.get(user=employee,organization=org)
+    assert c.post(f"/api/v1/organizations/{org.pk}/members/{m.pk}/",{"active":True,"role_id":str(role.pk)},content_type="application/json").status_code==409
+
+def test_refund_is_a_separate_immutable_cash_record(client):
+    from .models import CashRefund
+    c,u,org,p=setup_billing(client)
+    r=collect(client,org,p)
+    path=f"receipts/{r['id']}/refund/"
+    assert send(client,path,{"reason":"Erreur","cash_returned":False}).status_code==400
+    assert send(c,path,{"reason":"Erreur","cash_returned":True}).status_code==403
+    assert send(client,path,{"reason":"Erreur","cash_returned":True}).status_code==200
+    assert send(client,path,{"reason":"Erreur","cash_returned":True}).status_code==200
+    assert CashRefund.objects.count()==1 and CashReceipt.objects.count()==1
+    assert send(client,f"receipts/{r['id']}/activate/",{}).status_code==409
+    assert client.get(B+"receipts/"+r["id"]+"/").json()["receipt"]["refund"]["amount"]==5000
+    report=client.get(B+"report/").json()
+    assert report["gross"]==5000 and report["refunds"]==5000 and report["net"]==0
+    r2=collect(client,org,p)
+    assert send(client,f"receipts/{r2['id']}/activate/",{}).status_code==200
+    assert send(client,f"receipts/{r2['id']}/refund/",{"reason":"Retour","cash_returned":True}).status_code==200
+    assert access_data(org)["access"]!="active"
+    assert SubscriptionPeriod.objects.count()==1
+
+def test_refund_cannot_create_gap_in_renewal_chain(client):
+    c,u,org,p=setup_billing(client)
+    first=collect(client,org,p)
+    assert send(client,f"receipts/{first['id']}/activate/",{}).status_code==200
+    second=collect(client,org,p)
+    assert send(client,f"receipts/{second['id']}/activate/",{}).status_code==200
+    assert send(client,f"receipts/{first['id']}/refund/",{"reason":"Retour","cash_returned":True}).status_code==409
+    assert send(client,f"receipts/{second['id']}/refund/",{"reason":"Retour","cash_returned":True}).status_code==200
+    assert access_data(org)["access"]=="active"
+
+def test_reminders_are_idempotent_and_tenant_scoped(client):
+    from .reminders import generate_reminders
+    from .models import ExpiryReminder,Trial
+    c,u,org,p=setup_billing(client)
+    assert send(client,"policy/save/",{"trial_days":7,"trial_plan":str(p.pk)}).status_code==200
+    assert send(client,"trial/grant/",{"organization_id":str(org.pk)}).status_code==201
+    end=Trial.objects.get(organization=org).ends_at
+    assert generate_reminders(end-timedelta(days=6))==1
+    assert generate_reminders(end-timedelta(days=6))==0
+    assert generate_reminders(end-timedelta(hours=12))==1
+    assert generate_reminders(end)==1
+    assert ExpiryReminder.objects.filter(organization=org).count()==3
+    assert c.get(f"/api/v1/billing/{org.pk}/").json()["reminders"]
+    assert Client().get(f"/api/v1/billing/{org.pk}/").status_code==401
+    assert client.get(f"/api/v1/billing/{org.pk}/").status_code==401
+
+def test_client_receipt_history_and_cross_organization(client):
+    from organizations.test_organizations import make
+    c,u,org,p=setup_billing(client)
+    other=Client()
+    other_user,other_org=make(other,"70111111")
+    r=collect(client,org,p)
+    base=f"/api/v1/billing/{org.pk}/receipts/"
+    assert c.get(base).json()["total"]==1
+    assert c.get(base+r["id"]+"/").json()["receipt"]["id"]==r["id"]
+    assert other.get(base).status_code==404
+    assert other.get(f"/api/v1/billing/{other_org.pk}/receipts/{r['id']}/").status_code==404
+    assert c.get(B+"report/").status_code==403
+    assert client.get(B+"report/?start=2020-01-01&end=2026-01-01").status_code==400

@@ -41,11 +41,13 @@ def grant_trial(request,data):
     org=Organization.objects.select_for_update().get(pk=oid)
     org.founder=founder
     p=BillingPolicy.objects.filter(pk=1).select_related("trial_plan").first()
-    if not p or not p.trial_days or not p.trial_plan or not p.trial_plan.active:return error("Essai gratuit désactivé.",409)
+    if not p or not p.trial_days or not p.trial_plan:return error("Essai gratuit désactivé.",409)
+    plan=Plan.objects.select_for_update().get(pk=p.trial_plan_id)
+    if not plan.active:return error("Essai gratuit désactivé.",409)
     if Trial.objects.filter(organization=org).exists() or CashReceipt.objects.filter(organization=org).exists():return error("Essai réservé aux nouvelles organisations, une seule fois.",409)
-    if not founder_eligible(org) or not fits_plan(org,p.trial_plan):return error("Dossier non approuvé ou quotas dépassés.",409)
+    if not founder_eligible(org) or not fits_plan(org,plan):return error("Dossier non approuvé ou quotas dépassés.",409)
     now=timezone.now()
-    t=Trial.objects.create(organization=org,plan=p.trial_plan,starts_at=now,ends_at=now+timedelta(days=p.trial_days),granted_by=request.user)
+    t=Trial.objects.create(organization=org,plan=plan,starts_at=now,ends_at=now+timedelta(days=p.trial_days),granted_by=request.user)
     event("trial.granted",request.user,org.pk)
     return JsonResponse({"ends_at":t.ends_at.isoformat()},status=201)
 

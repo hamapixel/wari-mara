@@ -57,14 +57,14 @@ def save_plan(request,data,plan_id=None):
 
 @protected
 def receipts(request):
-    qs=CashReceipt.objects.select_related("organization","received_by","period")
+    qs=CashReceipt.objects.select_related("organization","received_by","period","refund")
     q=request.GET.get("q","").strip()
     if q:qs=qs.filter(Q(organization__name__icontains=q)|Q(plan_name__icontains=q))
     return paginate(request,qs,receipt_data)
 
 @protected
 def receipt_detail(request,receipt_id):
-    r=CashReceipt.objects.select_related("organization","received_by","period").filter(pk=receipt_id).first()
+    r=CashReceipt.objects.select_related("organization","received_by","period","refund").filter(pk=receipt_id).first()
     return JsonResponse({"receipt":receipt_data(r)}) if r else error("Reçu introuvable.",404)
 
 @mutation
@@ -91,6 +91,7 @@ def collect(request,data):
     if not founder_eligible(org):return error("Le dossier du fondateur doit être approuvé et son téléphone vérifié.",409)
     p=Plan.objects.select_for_update().filter(pk=pid,active=True).first()
     if not p:return error("Formule indisponible.",404)
+    if not fits_plan(org,p):return error("Les quotas de cette formule sont dépassés.",409)
     price=p.monthly_price if months==1 else p.annual_price
     if amount!=price:return error("Le montant doit correspondre au tarif actuel.",409)
     try:
@@ -115,6 +116,7 @@ def activate(request,data,receipt_id):
         return JsonResponse({"receipt":receipt_data(r)})
     if not founder_eligible(org):return error("Le fondateur doit être autorisé et son dossier approuvé.",409)
     now=timezone.now()
+    r.plan=Plan.objects.select_for_update().get(pk=r.plan_id)
     if not fits_plan(org,r.plan):return error("Les quotas de cette formule sont dépassés.",409)
     latest=paid_periods(org).first()
     start=max(now,latest.ends_at) if latest else now
@@ -135,11 +137,14 @@ def overview(request):
     for org in Organization.objects.filter(pk__in=active_ids).select_related("founder","founder__security","founder__platform_review").iterator():
         eligible+=int(founder_eligible(org))
     last=SubscriptionPeriod.objects.filter(ends_at__gt=now,receipt__refund__isnull=True).exclude(organization_id__in=SubscriptionPeriod.objects.filter(ends_at__gt=now+timedelta(days=7),receipt__refund__isnull=True).values("organization_id"))
+    trials=Trial.objects.filter(converted_at__isnull=True)
+    expiring_trials=trials.filter(ends_at__gt=now,ends_at__lte=now+timedelta(days=7)).count()
+    expired_trials=trials.filter(ends_at__lte=now).exclude(organization_id__in=active_ids).count()
     return JsonResponse({"month_cash":CashReceipt.objects.filter(received_at__gte=start,received_at__lte=now).aggregate(total=Sum("amount"))["total"] or 0,
         "total_cash":CashReceipt.objects.aggregate(total=Sum("amount"))["total"] or 0,
         "month_refunds":CashRefund.objects.filter(refunded_at__gte=start,refunded_at__lte=now).aggregate(total=Sum("amount"))["total"] or 0,
         "total_refunds":CashRefund.objects.aggregate(total=Sum("amount"))["total"] or 0,
         "trials":Trial.objects.filter(converted_at__isnull=True,starts_at__lte=now,ends_at__gt=now).count(),
         "active":eligible,"blocked":paid-eligible,"pending":CashReceipt.objects.filter(period__isnull=True,refund__isnull=True).count(),
-        "expiring":last.values("organization_id").distinct().count(),
-        "expired":Organization.objects.filter(subscription_periods__ends_at__lte=now,subscription_periods__receipt__refund__isnull=True).exclude(pk__in=active_ids).distinct().count()})
+        "expiring":last.values("organization_id").distinct().count()+expiring_trials,
+        "expired":Organization.objects.filter(subscription_periods__ends_at__lte=now,subscription_periods__receipt__refund__isnull=True).exclude(pk__in=active_ids).distinct().count()+expired_trials})

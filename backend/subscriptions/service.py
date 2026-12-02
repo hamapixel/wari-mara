@@ -51,10 +51,16 @@ def limits(plan):
 def capacity_available(org, resource, used=None):
     plan,_=entitlement(org)
     cap=limits(plan)[resource]
+    if not plan:
+        latest=paid_periods(org).select_related("receipt__plan").first()
+        trial=Trial.objects.filter(organization=org,converted_at__isnull=True).select_related("plan").first()
+        plan=latest.receipt.plan if latest else trial.plan if trial else None
+        cap=limits(plan)[resource]
     return cap is None or (usage(org)[resource] if used is None else used)<cap
 
 def fits_plan(org, plan):
-    return all(cap is None or usage(org)[k]<=cap for k,cap in limits(plan).items())
+    used=usage(org)
+    return all(cap is None or used[k]<=cap for k,cap in limits(plan).items())
 
 def require_capacity(org,resource,used=None):
     from django.core.exceptions import PermissionDenied
