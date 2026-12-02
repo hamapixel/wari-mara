@@ -17,3 +17,13 @@ it('réserve la vue globale des comptes au fondateur disposant du droit de lectu
  expect(renderToStaticMarkup(createElement(OrganizationNavigation,{...nav,org:allowed,tab:'wallets'}))).toContain('Comptes')
  expect(renderToStaticMarkup(createElement(OrganizationNavigation,{...nav,org:{...allowed,founder:false},tab:'overview'}))).not.toContain('Comptes')
 })
+
+it('conserve le libellé complet accessible et une version courte pour la navigation mobile',()=>{
+ const html=renderToStaticMarkup(createElement(OrganizationNavigation,{...nav,org:{...org,permissions:[...org.permissions,'cash.read']},tab:'billing'}))
+ expect(html.match(/<button/g)).toHaveLength(6)
+ expect(html).toContain('aria-label="Abonnement" aria-current="page"')
+ expect(html).toContain('class="org-nav-label-desktop" aria-hidden="true">Abonnement</span>')
+ expect(html).toContain('class="org-nav-label-mobile" aria-hidden="true">Offre</span>')
+ const employee=renderToStaticMarkup(createElement(OrganizationNavigation,{...nav,org:{...org,founder:false,permissions:['kiosks.read']},tab:'overview'}))
+ expect(employee).not.toContain('org-nav-label-mobile')
+})

@@ -11,7 +11,7 @@ function available(org:Organization,id:OrgTab){return id==='wallets'?org.founder
 export function OrganizationNavigation({org,tab,onNavigate,disabled}:NavProps&{tab:OrgTab}){
  const visible=tabs.filter(t=>available(org,t.id))
  if(visible.length===1)return null
- return <nav className="org-tabs org-navigation" aria-label="Gestion de l’organisation">{visible.map(({id,name,Icon})=><button type="button" key={id} aria-current={tab===id?'page':undefined} disabled={disabled} onClick={()=>onNavigate(id)}><Icon size={20} aria-hidden="true"/><span>{name}</span></button>)}</nav>
+ return <nav className="org-tabs org-navigation" aria-label="Gestion de l’organisation">{visible.map(({id,name,Icon})=><button type="button" key={id} aria-label={name} aria-current={tab===id?'page':undefined} disabled={disabled} onClick={()=>onNavigate(id)}><Icon size={20} aria-hidden="true"/>{id==='billing'?<><span className="org-nav-label-desktop" aria-hidden="true">{name}</span><span className="org-nav-label-mobile" aria-hidden="true">Offre</span></>:<span>{name}</span>}</button>)}</nav>
 }
 export function OrganizationHero({org,onNavigate,disabled}:NavProps){
  const s=status[org.access]
