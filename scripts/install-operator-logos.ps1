@@ -10,10 +10,10 @@ foreach ($entry in $logos.GetEnumerator()) {
     $file = Join-Path $target $entry.Key
     $temp = $file + '.download'
     try {
-        Invoke-WebRequest -UseBasicParsing -Uri $entry.Value -OutFile $temp -TimeoutSec 30
+        Invoke-WebRequest -UseBasicParsing -Uri $entry.Value -Headers @{ Accept = 'image/png' } -OutFile $temp -TimeoutSec 30
         $bytes = [IO.File]::ReadAllBytes($temp)
         if ($bytes.Length -lt 24 -or $bytes.Length -gt 2000000 -or [BitConverter]::ToString($bytes,0,8) -ne '89-50-4E-47-0D-0A-1A-0A') {
-            throw 'Fichier PNG non valide. Utilisez un visuel PNG officiel fourni par l’operateur.'
+            throw 'Fichier PNG non valide. Utilisez un visuel PNG officiel fourni par votre operateur.'
         }
         Move-Item -Path $temp -Destination $file -Force
         Write-Host "OK : $($entry.Key)" -ForegroundColor Green

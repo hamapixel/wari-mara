@@ -6,7 +6,7 @@ from django.http import JsonResponse
 from accounts.identity import normalize_phone
 from accounts.views import error,field
 from .access import is_founder,privileged,require_kiosk_access,require_financial_access
-from .models import MobileMoneyAccount,MobileMoneyChange,OrganizationEvent,Kiosk
+from .models import MobileMoneyAccount,MobileMoneyChange,OrganizationEvent
 from .views import endpoint
 
 def account_data(row):
@@ -44,8 +44,7 @@ def filtered(request,qs,allow_kiosk=False):
         qs=qs.filter(kiosk_id=UUID(request.GET["kiosk"]))
     if allow_kiosk and request.GET.get("kiosk_reference"):
         ref=request.GET["kiosk_reference"].strip().upper().removeprefix("K-")
-        if len(ref)>9:raise ValueError()
-        qs=qs.filter(kiosk__number=int(ref)) if ref.isascii() and ref.isdigit() else qs.none()
+        qs=qs.filter(kiosk__number=int(ref)) if ref.isascii() and ref.isdigit() and len(ref)<=9 else qs.none()
     if q:
         match=Q(phone__icontains=q)|Q(kiosk__name__icontains=q)
         parts=q.upper().split("-")
@@ -68,7 +67,7 @@ def directory(request,qs,can_create,global_view=False):
     result=totals(qs)
     selected=filtered(request,qs,global_view)
     p,meta=page(request,selected)
-    groups=qs.values("operator").annotate(amount=Sum("initial_balance",filter=Q(active=True,kiosk__active=True)),count=Count("pk"))
+    groups=qs.order_by().values("operator").annotate(amount=Sum("initial_balance",filter=Q(active=True,kiosk__active=True)),count=Count("pk"))
     return JsonResponse({**result,**meta,"accounts":[account_data(row) for row in p.object_list],
         "can_create":can_create,"operators":[{"id":v,"name":l} for v,l in MobileMoneyAccount.Operator.choices],
         "by_operator":[{"operator":g["operator"],"amount":safe_amount(g["amount"] or 0),"count":g["count"]} for g in groups]})
