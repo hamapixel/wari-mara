@@ -9,19 +9,20 @@ from accounts.views import error, field
 from organizations.models import Organization
 from platform_admin.views import protected, paginate, event
 from platform_admin.final_views import mutation
-from .models import Plan, CashReceipt, SubscriptionPeriod
-from .service import access_data, founder_eligible, add_months
+from .models import Plan, CashReceipt, SubscriptionPeriod, CashRefund, Trial
+from .service import access_data, founder_eligible, add_months, paid_periods, fits_plan
 
 MAX_PRICE=100_000_000
 
 def plan_data(p):
-    return {"id":str(p.pk),"name":p.name,"monthly_price":p.monthly_price,"annual_price":p.annual_price,"active":p.active}
+    return {"id":str(p.pk),"name":p.name,"monthly_price":p.monthly_price,"annual_price":p.annual_price,"active":p.active,"max_employees":p.max_employees,"max_kiosks":p.max_kiosks,"max_roles":p.max_roles}
 
 def receipt_data(r):
     p=getattr(r,"period",None)
+    refund=getattr(r,"refund",None)
     return {"id":str(r.pk),"organization_id":str(r.organization_id),"organization":r.organization.name,
             "plan":r.plan_name,"months":r.months,"amount":r.amount,"method":"cash","received_at":r.received_at.isoformat(),
-            "received_by":r.received_by.get_full_name(),"activated":bool(p),"starts_at":p.starts_at.isoformat() if p else None,
+            "received_by":r.received_by.get_full_name(),"activated":bool(p) and not refund,"refund":{"amount":refund.amount,"reason":refund.reason,"date":refund.refunded_at.isoformat()} if refund else None,"starts_at":p.starts_at.isoformat() if p else None,
             "ends_at":p.ends_at.isoformat() if p else None}
 
 @protected
@@ -38,13 +39,17 @@ def save_plan(request,data,plan_id=None):
         return error("Tarifs entiers positifs en FCFA requis.")
     try:
         with transaction.atomic():
+            quota={k:data[k] for k in ("max_employees","max_kiosks","max_roles") if k in data}
+            if any(x is not None and (type(x) is not int or not 0<=x<=10000) for x in quota.values()):
+                return error("Quotas invalides (0 à 10000, ou illimité).")
             if plan_id:
                 p=Plan.objects.select_for_update().filter(pk=plan_id).first()
                 if not p:return error("Formule introuvable.",404)
                 p.name,p.monthly_price,p.annual_price,p.active=name,monthly,annual,active
-                p.save(update_fields=["name","monthly_price","annual_price","active"])
+                for k,value in quota.items():setattr(p,k,value)
+                p.save(update_fields=["name","monthly_price","annual_price","active",*quota])
             else:
-                p=Plan.objects.create(name=name,monthly_price=monthly,annual_price=annual,active=active)
+                p=Plan.objects.create(name=name,monthly_price=monthly,annual_price=annual,active=active,**quota)
             event("plan.updated" if plan_id else "plan.created",request.user,p.pk)
     except IntegrityError:
         return error("Ce nom de formule existe déjà.",409)
@@ -81,7 +86,7 @@ def collect(request,data):
         if (existing.organization_id,existing.plan_id,existing.months,existing.amount)!=(oid,pid,months,amount):
             return error("Référence d'encaissement déjà utilisée.",409)
         return JsonResponse({"receipt":receipt_data(existing)})
-    if CashReceipt.objects.filter(organization=org,period__isnull=True).exists():
+    if CashReceipt.objects.filter(organization=org,period__isnull=True,refund__isnull=True).exists():
         return error("Un encaissement non activé existe déjà pour cette organisation.",409)
     if not founder_eligible(org):return error("Le dossier du fondateur doit être approuvé et son téléphone vérifié.",409)
     p=Plan.objects.select_for_update().filter(pk=pid,active=True).first()
@@ -105,13 +110,16 @@ def activate(request,data,receipt_id):
     org=Organization.objects.select_for_update().get(pk=candidate.organization_id)
     org.founder=founder
     r=CashReceipt.objects.select_for_update().get(pk=receipt_id)
+    if CashRefund.objects.filter(receipt=r).exists():return error("Reçu remboursé.",409)
     if SubscriptionPeriod.objects.filter(receipt=r).exists():
         return JsonResponse({"receipt":receipt_data(r)})
     if not founder_eligible(org):return error("Le fondateur doit être autorisé et son dossier approuvé.",409)
     now=timezone.now()
-    latest=SubscriptionPeriod.objects.filter(organization=org).first()
+    if not fits_plan(org,r.plan):return error("Les quotas de cette formule sont dépassés.",409)
+    latest=paid_periods(org).first()
     start=max(now,latest.ends_at) if latest else now
     SubscriptionPeriod.objects.create(organization=org,receipt=r,starts_at=start,ends_at=add_months(start,r.months),activated_by=request.user)
+    Trial.objects.filter(organization=org,converted_at__isnull=True).update(converted_at=now)
     event("subscription.activated",request.user,r.pk)
     return JsonResponse({"receipt":receipt_data(r)})
 
@@ -119,16 +127,19 @@ def activate(request,data,receipt_id):
 def overview(request):
     now=timezone.now()
     start=now.replace(day=1,hour=0,minute=0,second=0,microsecond=0)
-    active=SubscriptionPeriod.objects.filter(starts_at__lte=now,ends_at__gt=now)
+    active=SubscriptionPeriod.objects.filter(starts_at__lte=now,ends_at__gt=now,receipt__refund__isnull=True)
     active_ids=active.values_list("organization_id",flat=True)
     # Paid periods and access eligibility are reported separately.
     paid=active.values("organization_id").distinct().count()
     eligible=0
     for org in Organization.objects.filter(pk__in=active_ids).select_related("founder","founder__security","founder__platform_review").iterator():
         eligible+=int(founder_eligible(org))
-    last=SubscriptionPeriod.objects.filter(ends_at__gt=now).exclude(organization_id__in=SubscriptionPeriod.objects.filter(ends_at__gt=now+timedelta(days=7)).values("organization_id"))
+    last=SubscriptionPeriod.objects.filter(ends_at__gt=now,receipt__refund__isnull=True).exclude(organization_id__in=SubscriptionPeriod.objects.filter(ends_at__gt=now+timedelta(days=7),receipt__refund__isnull=True).values("organization_id"))
     return JsonResponse({"month_cash":CashReceipt.objects.filter(received_at__gte=start,received_at__lte=now).aggregate(total=Sum("amount"))["total"] or 0,
         "total_cash":CashReceipt.objects.aggregate(total=Sum("amount"))["total"] or 0,
-        "active":eligible,"blocked":paid-eligible,"pending":CashReceipt.objects.filter(period__isnull=True).count(),
+        "month_refunds":CashRefund.objects.filter(refunded_at__gte=start,refunded_at__lte=now).aggregate(total=Sum("amount"))["total"] or 0,
+        "total_refunds":CashRefund.objects.aggregate(total=Sum("amount"))["total"] or 0,
+        "trials":Trial.objects.filter(converted_at__isnull=True,starts_at__lte=now,ends_at__gt=now).count(),
+        "active":eligible,"blocked":paid-eligible,"pending":CashReceipt.objects.filter(period__isnull=True,refund__isnull=True).count(),
         "expiring":last.values("organization_id").distinct().count(),
-        "expired":Organization.objects.filter(subscription_periods__ends_at__lte=now).exclude(pk__in=active_ids).distinct().count()})
+        "expired":Organization.objects.filter(subscription_periods__ends_at__lte=now,subscription_periods__receipt__refund__isnull=True).exclude(pk__in=active_ids).distinct().count()})

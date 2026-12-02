@@ -2,7 +2,7 @@ import {useEffect,useRef} from 'react'
 import {ArrowLeft,Printer,FileText,ShieldCheck,Banknote,RefreshCw} from 'lucide-react'
 import {platformRequest} from './platform'
 
-export type Receipt={id:string;organization_id:string;organization:string;plan:string;months:number;amount:number;method:'cash';received_at:string;received_by:string;activated:boolean;starts_at:string|null;ends_at:string|null}
+export type Receipt={id:string;organization_id:string;organization:string;plan:string;months:number;amount:number;method:'cash';received_at:string;received_by:string;activated:boolean;starts_at:string|null;ends_at:string|null;refund?:{amount:number;reason:string;date:string}|null}
 const money=(n:number)=>n.toLocaleString('fr-FR')+' FCFA'
 const date=(s:string|null)=>s?new Date(s).toLocaleString('fr-FR',{timeZone:'Africa/Bamako'}):'—'
 
@@ -19,7 +19,7 @@ export function ReceiptDocument({receipt:r}:{receipt:Receipt}){
    <div className="receipt-reference"><span>Référence unique</span><strong>{r.id}</strong></div>
    <div className="receipt-amount"><div><span>Montant reçu en espèces</span><strong>{money(r.amount)}</strong></div><Banknote size={35} strokeWidth={1.5}/></div>
    <dl className="receipt-fields">{entries.map(([name,value])=><div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-   <section className="receipt-period"><div className="receipt-period-head"><h3><ShieldCheck size={18}/> Abonnement</h3><span className={r.activated?'receipt-activated':'receipt-pending'}>{r.activated?'Activation enregistrée':'En attente d’activation'}</span></div>{r.activated?<dl className="receipt-fields"><div><dt>Début de période</dt><dd>{date(r.starts_at)}</dd></div><div><dt>Fin de période</dt><dd>{date(r.ends_at)}</dd></div></dl>:<p>L’encaissement est enregistré. L’activation reste manuelle.</p>}</section>
+   <section className="receipt-period"><div className="receipt-period-head"><h3><ShieldCheck size={18}/> Abonnement</h3><span className={r.activated?'receipt-activated':'receipt-pending'}>{r.refund?'Remboursé':r.activated?'Activation enregistrée':'En attente d’activation'}</span></div>{r.refund?<p>Espèces restituées : {money(r.refund.amount)} · {date(r.refund.date)}. Motif : {r.refund.reason}. Ce reçu ne donne plus de droits.</p>:r.activated?<dl className="receipt-fields"><div><dt>Début de période</dt><dd>{date(r.starts_at)}</dd></div><div><dt>Fin de période</dt><dd>{date(r.ends_at)}</dd></div></dl>:<p>L’encaissement est enregistré. L’activation reste manuelle.</p>}</section>
    <footer className="receipt-footer"><strong>Merci de votre confiance.</strong><small>Reçu des frais d’abonnement WariMara, distinct des opérations Mobile Money. Conservez cette référence.</small></footer>
  </article>
 }
@@ -35,6 +35,6 @@ export function ReceiptPreview({receipt,loading,error,success,busy,confirming,on
  {success&&<div className="auth-feedback success billing-no-print" role="status">{success}</div>}
  {loading&&<div className="pa-card billing-no-print" role="status">Chargement du reçu…</div>}
  {receipt&&<ReceiptDocument receipt={receipt}/>}
- {receipt&&!receipt.activated&&<section className="pa-card billing-no-print receipt-actions"><h2>Activation de l’abonnement</h2><p>Le paiement ne donne pas automatiquement accès aux modules professionnels.</p>{!confirming?<button className="auth-primary pa-compact-button" disabled={busy} onClick={onConfirm}>Activer manuellement</button>:<div className="pa-confirm"><p>Confirmer l’activation de cette période payée ? Un renouvellement prolonge la dernière échéance.</p><div className="pa-confirm-actions"><button className="org-outline" disabled={busy} onClick={onCancel}>Annuler</button><button className="auth-primary" disabled={busy} onClick={onActivate}>{busy?'Activation…':'Confirmer l’activation'}</button></div></div>}</section>}
+ {receipt&&!receipt.activated&&!receipt.refund&&<section className="pa-card billing-no-print receipt-actions"><h2>Activation de l’abonnement</h2><p>Le paiement ne donne pas automatiquement accès aux modules professionnels.</p>{!confirming?<button className="auth-primary pa-compact-button" disabled={busy} onClick={onConfirm}>Activer manuellement</button>:<div className="pa-confirm"><p>Confirmer l’activation de cette période payée ? Un renouvellement prolonge la dernière échéance.</p><div className="pa-confirm-actions"><button className="org-outline" disabled={busy} onClick={onCancel}>Annuler</button><button className="auth-primary" disabled={busy} onClick={onActivate}>{busy?'Activation…':'Confirmer l’activation'}</button></div></div>}</section>}
  </>
 }

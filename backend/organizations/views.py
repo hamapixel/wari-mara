@@ -152,6 +152,8 @@ def save_role(request,data,org,role):
     if role is None:
         if Role.objects.filter(organization=org).count() >= 100:
             return error("Limite technique de rôles atteinte.",409)
+        from subscriptions.service import capacity_available
+        if not capacity_available(org,"roles"):return error("Quota de rôles atteint.",409)
         role = Role.objects.create(organization=org,name=name,permissions=sorted(set(allowed)))
         action = "role.created"
     else:
@@ -210,6 +212,8 @@ def accept(request,data):
         return error("Invitation invalide ou expirée.",404)
     if Membership.objects.filter(organization=org,user=request.user).exists():
         return error("Compte déjà associé. Contactez le fondateur.",409)
+    from subscriptions.service import capacity_available
+    if not capacity_available(org,"employees"):return error("Quota d’employés atteint.",409)
     m=Membership.objects.create(organization=org,user=request.user,role=inv.role)
     inv.consumed=True
     inv.save(update_fields=["consumed"])
@@ -229,6 +233,9 @@ def update_member(request,data,org,member,member_id):
     role=role_for(org,field(data,"role_id",36))
     if not role:
         return error("Rôle introuvable.",404)
+    if active and not target.active:
+        from subscriptions.service import capacity_available
+        if not capacity_available(org,"employees"):return error("Quota d’employés atteint.",409)
     target.active=active
     target.role=role
     target.save(update_fields=["active","role"])

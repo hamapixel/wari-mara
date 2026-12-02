@@ -58,6 +58,6 @@ def require_financial_access(request, organization_id, permission):
     state=security_state(request.user)
     if not state or state.verified_phone!=request.user.username or (state.totp_nonce and not has_mfa_session(request,state)):
         raise PermissionDenied("Vérification de sécurité requise.")
-    if access_data(member.organization)["access"]!="active":
+    if access_data(member.organization)["access"] not in ("active","trial"):
         raise PermissionDenied("Abonnement professionnel non actif.")
     return member

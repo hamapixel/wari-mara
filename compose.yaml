@@ -21,7 +21,7 @@ services:
       retries: 15
   backend:
     build: ./backend
-    environment:
+    environment: &backend_env
       DJANGO_DEBUG: "1"
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?missing}
       POSTGRES_DB: ${POSTGRES_DB}
@@ -47,6 +47,14 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+  reminders:
+    build: ./backend
+    environment: *backend_env
+    depends_on:
+      backend:
+        condition: service_healthy
+    command: ["sh", "-c", "while true; do python manage.py subscription_reminders; sleep 3600; done"]
+    restart: unless-stopped
   frontend:
     build: ./frontend
     ports:

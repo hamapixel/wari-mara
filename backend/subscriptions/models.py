@@ -5,6 +5,9 @@ from django.db import models
 class Plan(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=80, unique=True)
+    max_employees = models.PositiveIntegerField(null=True, blank=True)
+    max_kiosks = models.PositiveIntegerField(null=True, blank=True)
+    max_roles = models.PositiveIntegerField(null=True, blank=True)
     monthly_price = models.PositiveIntegerField()
     annual_price = models.PositiveIntegerField()
     active = models.BooleanField(default=True)
@@ -41,3 +44,31 @@ class SubscriptionPeriod(models.Model):
     class Meta:
         ordering = ["-ends_at","-id"]
         constraints = [models.CheckConstraint(condition=models.Q(ends_at__gt=models.F("starts_at")),name="subscription_positive_period")]
+
+class BillingPolicy(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True,default=1,editable=False)
+    trial_days = models.PositiveSmallIntegerField(default=0)
+    trial_plan = models.ForeignKey(Plan,null=True,blank=True,on_delete=models.PROTECT)
+
+class Trial(models.Model):
+    organization = models.OneToOneField("organizations.Organization",on_delete=models.PROTECT,related_name="trial")
+    plan = models.ForeignKey(Plan,on_delete=models.PROTECT)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField(db_index=True)
+    granted_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    converted_at = models.DateTimeField(null=True,blank=True)
+
+class CashRefund(models.Model):
+    receipt = models.OneToOneField(CashReceipt,on_delete=models.PROTECT,related_name="refund")
+    reason = models.CharField(max_length=240)
+    amount = models.PositiveIntegerField()
+    refunded_at = models.DateTimeField(auto_now_add=True,db_index=True)
+    refunded_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+
+class ExpiryReminder(models.Model):
+    organization = models.ForeignKey("organizations.Organization",on_delete=models.PROTECT,related_name="expiry_reminders")
+    ends_at = models.DateTimeField()
+    kind = models.CharField(max_length=12)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["organization","ends_at","kind"],name="unique_expiry_reminder")]

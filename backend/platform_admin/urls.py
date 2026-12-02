@@ -1,7 +1,12 @@
 from django.urls import path
 from . import views, final_views
-from subscriptions import views as billing
+from subscriptions import views as billing, final_views as billing_final
 urlpatterns=[
+    path("billing/policy/",billing_final.policy),
+    path("billing/policy/save/",billing_final.save_policy),
+    path("billing/trial/grant/",billing_final.grant_trial),
+    path("billing/report/",billing_final.report),
+    path("billing/receipts/<uuid:receipt_id>/refund/",billing_final.refund),
     path("billing/overview/",billing.overview),
     path("billing/plans/",billing.plans),
     path("billing/plans/create/",billing.save_plan),
