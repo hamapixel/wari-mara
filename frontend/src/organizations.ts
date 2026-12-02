@@ -10,6 +10,7 @@ export async function orgRequest<T>(path='', data?:Record<string,unknown>, signa
   if(data!==undefined){headers['Content-Type']='application/json';headers['X-CSRFToken']=(await fetchSession()).csrf_token}
   const r=await fetch('/api/v1/organizations/'+path,{method:data===undefined?'GET':'POST',headers,credentials:'same-origin',cache:'no-store',signal,body:data===undefined?undefined:JSON.stringify(data)})
   const result=await r.json().catch(()=>null)
+  if(r.status===429)throw new Error('Limite temporaire d’actions atteinte. Réessayez dans quelques minutes, sans soumettre plusieurs fois.')
   if(!r.ok||!result)throw new Error(typeof result?.message==='string'?result.message:'Service indisponible. Réessayez.')
   return result as T
 }

@@ -19,7 +19,7 @@ from accounts.views import account_data, error, field, payload, rate_response
 from .access import CATALOG, is_founder, permissions, privileged, verified, managed_ready, managed_account
 from .models import Organization, Role, Membership, Invitation, OrganizationEvent
 
-def endpoint(method, scoped=False, permission=None, founder=False, strong=False):
+def endpoint(method, scoped=False, permission=None, founder=False, strong=False, write_action="org-write"):
     def decorate(fn):
         @never_cache
         @csrf_protect
@@ -33,8 +33,12 @@ def endpoint(method, scoped=False, permission=None, founder=False, strong=False)
             if state and state.totp_nonce and not has_mfa_session(request,state):
                 return error("Reconnectez-vous avec votre code de sécurité.",401)
             if method == "POST":
-                limited = rate_response(request,"org-write",str(request.user.pk))
+                limited = rate_response(request,write_action,str(request.user.pk))
                 if limited is not None:
+                    if limited.status_code == 429:
+                        response = error("Limite temporaire d’actions atteinte. Vos informations sont conservées dans le formulaire. Réessayez dans quelques minutes.",429)
+                        response["Retry-After"] = limited["Retry-After"]
+                        return response
                     return limited
             try:
                 with transaction.atomic():

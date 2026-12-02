@@ -57,7 +57,7 @@ def temporary_password(user,profile):
     profile.save(update_fields=["temporary_until"])
     return password
 
-@endpoint("POST",scoped=True,founder=True,strong=True)
+@endpoint("POST",scoped=True,founder=True,strong=True,write_action="org-employee-create")
 def create_employee(request,data,org,member):
     if not professional(org):return error("Abonnement ou essai actif requis.",409)
     if not capacity_available(org,"employees"):return error("Quota d’employés atteint.",409)
@@ -82,7 +82,7 @@ def create_employee(request,data,org,member):
     OrganizationEvent.objects.create(organization=org,actor=request.user,action="kiosk.assigned",target=target.pk,kiosk_context=kiosk.pk)
     return JsonResponse({"employee":serialize_member(target,member),"login":user.username,"temporary_password":password},status=201)
 
-@endpoint("POST",scoped=True,founder=True,strong=True)
+@endpoint("POST",scoped=True,founder=True,strong=True,write_action="org-employee-reset")
 def reset_employee(request,data,org,member,member_id):
     target=target_member(org,member_id)
     if not target or not target.active:return error("Employé actif introuvable.",404)

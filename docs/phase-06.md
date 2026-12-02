@@ -19,3 +19,6 @@ Le fondateur crée un compte professionnel sans inscription, sans invitation et 
 
 ## Accès direct après authentification
 Après connexion ou restauration d'une session validée par le serveur, le fondateur (indépendant ou propriétaire) avec téléphone vérifié et MFA activée arrive directement dans Mon organisation. La première activation MFA réussie ouvre également cet espace. Le retour explicite au compte conserve les réglages de sécurité; la démo n'est plus proposée à un fondateur sécurisé. Les comptes non sécurisés gardent leur parcours de configuration; un employé doit toujours changer son mot de passe provisoire. Ce routage n'active aucun abonnement ni aucune permission. Les protections MFA, quotas et accès restent contrôlées par le serveur.
+
+## Limites des actions professionnelles
+Les mutations d'organisation sont limitées à 120 par utilisateur et 600 par adresse réseau sur cinq minutes. Création directe d'employés : 30/150 ; réinitialisation de leurs mots de passe : 10/60, dans des compteurs distincts. Les limites d'authentification restent inchangées et Redis reste fail-closed. Les contrôles MFA, permissions, quotas et unicité restent obligatoires. Une réponse 429 n'entraîne pas de nouvelle soumission automatique. Ces valeurs sont des limites techniques, pas des quotas d'abonnement.

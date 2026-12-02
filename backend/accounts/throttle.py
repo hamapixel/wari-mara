@@ -10,10 +10,19 @@ if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return n
 """
 
+# Professional actions use their own bounded budgets; authentication limits
+# remain unchanged. The peer can be shared by many users behind a proxy.
+PROFESSIONAL_LIMITS = {
+    "org-write": (600, 120),
+    "org-employee-create": (150, 30),
+    "org-employee-reset": (60, 10),
+}
+
 def allow_attempt(action, peer, identity=""):
-    buckets = [(f"{action}:peer:{peer}", 60 if action == "login" else 15)]
+    peer_limit, identity_limit = PROFESSIONAL_LIMITS.get(action, (60 if action == "login" else 15, 8))
+    buckets = [(f"{action}:peer:{peer}", peer_limit)]
     if identity:
-        buckets.append((f"{action}:identity:{identity}", 8))
+        buckets.append((f"{action}:identity:{identity}", identity_limit))
     try:
         with Redis.from_url(settings.REDIS_URL, socket_connect_timeout=2, socket_timeout=2) as client:
             for bucket, limit in buckets:
