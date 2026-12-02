@@ -199,3 +199,29 @@ def test_global_pagination_does_not_change_totals(client):
     assert d["pages"]==2 and len(d["accounts"])==1 and d["total_initial"]==13
     assert client.get(g,{"operator":"wave"}).json()["total"]==0
     assert client.get(g,{"kiosk_reference":"K-0001"}).json()["total"]==13
+
+
+def test_annotated_accounts_have_stable_pagination_without_warning(client):
+    import warnings
+    from django.core.paginator import UnorderedObjectListWarning
+
+    _,org,_=ready(client)
+    first=create(client,org,"Principal")
+    second=create(client,org,"Second")
+    # Interleave creations across kiosks to verify business ordering, not insertion order.
+    for n in range(7):
+        assert add(client,org,second,phone=f"71{n:06d}",amount=2).status_code==201
+        assert add(client,org,first,phone=f"70{n:06d}",amount=1).status_code==201
+    global_url=BASE+f"{org.pk}/mobile-money/"
+    expected=[f"MM-K-{k:04d}-{n:04d}" for k in (1,2) for n in range(1,8)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error",UnorderedObjectListWarning)
+        one=client.get(global_url,{"page":1}).json()
+        two=client.get(global_url,{"page":2}).json()
+        again=client.get(global_url,{"page":1}).json()
+        local=client.get(BASE+url(org,first)).json()
+    refs=lambda result:[a["reference"] for a in result["accounts"]]
+    assert refs(one)+refs(two)==expected
+    assert refs(again)==refs(one)
+    assert refs(local)==expected[:7]
+    assert one["active_current"]==two["active_current"]==21

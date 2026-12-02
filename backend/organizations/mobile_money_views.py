@@ -84,7 +84,7 @@ def directory(request,qs,can_create,global_view=False):
             active_current+=row.ledger_balance
             g["amount"]+=row.initial_balance
             g["current_amount"]+=row.ledger_balance
-    selected=filtered(request,qs,global_view)
+    selected=filtered(request,qs,global_view).order_by("kiosk__number","number","pk")
     p,meta=page(request,selected)
     result={"total_initial":safe_amount(total_initial),"active_initial":safe_amount(active_initial),
             "inactive_initial":safe_amount(total_initial-active_initial),"active_count":active_count,"account_count":account_count,
