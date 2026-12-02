@@ -146,6 +146,7 @@ class CashSession(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     kiosk = models.ForeignKey(Kiosk,on_delete=models.PROTECT,related_name="cash_sessions")
     business_date = models.DateField()
+    session_number = models.PositiveIntegerField(default=1)
     opened_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+")
     opened_at = models.DateTimeField(auto_now_add=True)
     opening_amount = models.PositiveBigIntegerField()
@@ -162,9 +163,10 @@ class CashSession(models.Model):
     approval_note = models.CharField(max_length=300,blank=True)
 
     class Meta:
-        ordering = ["-business_date","-opened_at"]
+        ordering = ["-business_date","-session_number","-opened_at"]
         constraints = [
-            models.UniqueConstraint(fields=["kiosk","business_date"],name="cash_one_session_per_day"),
+            models.UniqueConstraint(fields=["kiosk","business_date","session_number"],name="cash_session_daily_number"),
+            models.CheckConstraint(condition=models.Q(session_number__gt=0),name="cash_session_number_positive"),
             models.UniqueConstraint(fields=["kiosk"],condition=models.Q(closed_at__isnull=True),name="cash_one_open_per_kiosk"),
             models.CheckConstraint(condition=models.Q(opening_amount__lte=999999999999),name="cash_opening_range"),
             models.CheckConstraint(condition=models.Q(closed_at__isnull=True,closed_by__isnull=True,expected_close__isnull=True,counted_close__isnull=True)|models.Q(closed_at__isnull=False,closed_by__isnull=False,expected_close__isnull=False,counted_close__isnull=False),name="cash_close_complete"),
@@ -173,7 +175,11 @@ class CashSession(models.Model):
 
     @property
     def reference(self):
-        return f"CA-{self.kiosk.reference}-{self.business_date:%Y%m%d}"
+        return f"CA-{self.kiosk.reference}-{self.business_date:%Y%m%d}"+self.reference_suffix
+
+    @property
+    def reference_suffix(self):
+        return "" if self.session_number==1 else f"-S{self.session_number:04d}"
 
 class CashEntry(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -227,4 +233,8 @@ class MobileOperation(models.Model):
 
     @property
     def reference(self):
-        return f"TX-{self.session.kiosk.reference}-{self.session.business_date:%Y%m%d}-{self.number:04d}"
+        return self.format_reference(self.session,self.number)
+
+    @staticmethod
+    def format_reference(session,number):
+        return f"TX-{session.kiosk.reference}-{session.business_date:%Y%m%d}{session.reference_suffix}-{number:04d}"

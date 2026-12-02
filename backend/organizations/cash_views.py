@@ -1,7 +1,7 @@
 from datetime import date
 from zoneinfo import ZoneInfo
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q, Sum
+from django.db.models import Q, Sum, Max
 from django.http import JsonResponse
 from django.utils import timezone
 from accounts.views import error, field
@@ -40,7 +40,7 @@ def totals(row):
     return incoming,outgoing,row.opening_amount+incoming-outgoing
 
 def safe(n):
-    return str(n) if abs(n)>9007199254740991 else n
+    return str(int(n)) if abs(n)>9007199254740991 else int(n)
 
 def serialize(row,request,member):
     incoming,outgoing,expected=totals(row)
@@ -50,7 +50,7 @@ def serialize(row,request,member):
     closed=row.closed_at is not None
     difference=row.counted_close-row.expected_close if closed else None
     status="open" if not closed else "balanced" if difference==0 else "approved" if row.approved_at else "pending"
-    return {"id":str(row.pk),"reference":row.reference,"date":row.business_date.isoformat(),
+    return {"id":str(row.pk),"reference":row.reference,"date":row.business_date.isoformat(),"session_number":row.session_number,
             "kiosk_name":row.kiosk.name,"kiosk_reference":row.kiosk.reference,
             "opening_amount":row.opening_amount,"opening_note":row.opening_note,
             "opened_by":name(row.opened_by),"opened_at":row.opened_at.isoformat(),
@@ -91,7 +91,10 @@ def index(request,data,org,member,kiosk_id):
     previous=qs.filter(closed_at__isnull=False).first()
     return JsonResponse({"today":business_day().isoformat(),"session":serialize(current or today,request,member) if current or today else None,
                          "previous_counted":previous.counted_close if previous else None,
-                         "can_open":k.active and "cash.open" in permissions(member) and current is None and today is None})
+                         "can_open":k.active and "cash.open" in permissions(member) and current is None,
+                         "can_reopen":k.active and "cash.open" in permissions(member) and current is None and today is not None,
+                         "previous_session_id":str(previous.pk) if previous else None,
+                         "previous_reference":previous.reference if previous else None})
 
 @endpoint("POST",scoped=True,permission="cash.open",financial_write=True)
 def open_cash(request,data,org,member,kiosk_id):
@@ -99,12 +102,15 @@ def open_cash(request,data,org,member,kiosk_id):
     except PermissionDenied:return error("Ouverture non autorisée.",403)
     qs=CashSession.objects.filter(kiosk=k)
     day=business_day()
-    if qs.filter(Q(closed_at__isnull=True)|Q(business_date=day)).exists():
-        return error("Une caisse est déjà ouverte ou enregistrée pour cette journée.",409)
+    if qs.filter(closed_at__isnull=True).exists():
+        return error("Une caisse est déjà ouverte. Clôturez-la avant une nouvelle ouverture.",409)
     amount=validate_amount(data.get("opening_amount"))
     previous=qs.filter(closed_at__isnull=False).first()
+    if "previous_session_id" in data and data["previous_session_id"]!=(str(previous.pk) if previous else None):
+        return error("La dernière clôture a changé. Actualisez avant de rouvrir.",409)
     opening_note=note(data,"reason",required=bool(previous and amount!=previous.counted_close))
-    row=CashSession.objects.create(kiosk=k,business_date=day,opened_by=request.user,opening_amount=amount,opening_note=opening_note)
+    number=(qs.filter(business_date=day).aggregate(n=Max("session_number"))["n"] or 0)+1
+    row=CashSession.objects.create(kiosk=k,business_date=day,session_number=number,opened_by=request.user,opening_amount=amount,opening_note=opening_note)
     event(org,request,row,"cash.opened")
     return JsonResponse({"session":serialize(row,request,member)},status=201)
 
@@ -205,3 +211,45 @@ def report(request,data,org,member,kiosk_id,session_id):
     row=find_session(k,session_id)
     if not row or not row.closed_at:return error("Rapport de clôture introuvable.",404)
     return JsonResponse({"organization":org.name,"session":serialize(row,request,member),"entry_count":row.entries.count()})
+
+
+@endpoint("GET",scoped=True,permission="reports.export")
+def daily_report(request,data,org,member,kiosk_id):
+    try:k=guard(request,org,member,kiosk_id,"reports.export")
+    except PermissionDenied:return error("Export non autorisé.",403)
+    if "reports.read" not in permissions(member):return error("Export non autorisé.",403)
+    day=date.fromisoformat(request.GET.get("date",""))
+    qs=CashSession.objects.filter(kiosk=k,business_date=day).select_related("kiosk","opened_by","closed_by","approved_by").annotate(
+        total_in=Sum("entries__amount",filter=Q(entries__direction="in")),
+        total_out=Sum("entries__amount",filter=Q(entries__direction="out"))).order_by("session_number")
+    rows=list(qs[:2001])
+    if not rows:return error("Aucune session pour cette journée.",404)
+    if len(rows)>2000:return error("Plus de 2 000 sessions : rapport indisponible.",409)
+    first=rows[0].opening_amount
+    incoming=outgoing=adjustments=discrepancies=0
+    pending=0
+    previous=None
+    details=[]
+    for row in rows:
+        inc=int(row.total_in or 0)
+        out=int(row.total_out or 0)
+        expected=row.expected_close if row.closed_at else row.opening_amount+inc-out
+        adjustment=0 if previous is None else row.opening_amount-previous
+        difference=row.counted_close-expected if row.closed_at else None
+        incoming+=inc
+        outgoing+=out
+        adjustments+=adjustment
+        discrepancies+=difference or 0
+        pending+=int(bool(difference and not row.approved_at))
+        previous=row.counted_close if row.closed_at else None
+        details.append({"reference":row.reference,"session_number":row.session_number,"opened_at":row.opened_at.isoformat(),
+            "closed_at":row.closed_at.isoformat() if row.closed_at else None,"opened_by":name(row.opened_by),"closed_by":name(row.closed_by),
+            "opening_amount":row.opening_amount,"opening_adjustment":safe(adjustment),"opening_note":row.opening_note,
+            "incoming":safe(inc),"outgoing":safe(out),"expected":expected,"counted":row.counted_close,"difference":difference,
+            "status":"open" if not row.closed_at else "balanced" if not difference else "approved" if row.approved_at else "pending"})
+    last=details[-1]
+    return JsonResponse({"organization":org.name,"kiosk":k.name,"kiosk_reference":k.reference,"date":day.isoformat(),
+        "sessions":details,"summary":{"session_count":len(rows),"pending_count":pending,"has_open":last["closed_at"] is None,
+            "first_opening":first,"incoming":safe(incoming),"outgoing":safe(outgoing),"reopening_adjustments":safe(adjustments),
+            "discrepancies":safe(discrepancies),"last_expected":last["expected"],"last_counted":last["counted"],
+            "ending_balance":last["expected"] if last["counted"] is None else last["counted"]}})

@@ -57,7 +57,7 @@ def test_daily_open_move_close_report_and_immutable_history(client):
     assert closed["status"]=="balanced"
     assert mutate(client,org,k,closed,"move",direction="in",amount=1,reason="Test refus").status_code==409
     assert mutate(client,org,k,closed,"close",counts={}).status_code==409
-    assert send(client,path(org,k,"open/"),{"opening_amount":100}).status_code==409
+    assert send(client,path(org,k,"open/"),{"opening_amount":100}).status_code==400
     assert client.get(BASE+path(org,k,"history/"),{"start":closed["date"],"end":closed["date"],"state":"closed"}).json()["total"]==1
     entries=client.get(BASE+path(org,k,row["id"]+"/entries/")).json()
     assert entries["total"]==2 and entries["items"][0]["direction"]=="out"

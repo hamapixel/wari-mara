@@ -9,6 +9,7 @@ urlpatterns = [
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/<uuid:operation_id>/reverse/",mobile_operation_views.reverse),
 
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/",cash_views.index),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/daily-report/",cash_views.daily_report),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/open/",cash_views.open_cash),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/history/",cash_views.history),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/entries/",cash_views.entries),

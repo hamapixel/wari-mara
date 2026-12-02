@@ -68,7 +68,7 @@ def post_operation(request,data,org,member,kiosk_id,kind,permission,operation_id
     try:cash_after,electronic_after=next_balances(cash_before,electronic_before,cash_delta,electronic_delta)
     except ValueError:return error("Espèces ou solde électronique insuffisants, ou plafond atteint.",409)
     number=(MobileOperation.objects.filter(session=session).aggregate(n=Max("number"))["n"] or 0)+1
-    reference=f"TX-{k.reference}-{session.business_date:%Y%m%d}-{number:04d}"
+    reference=MobileOperation.format_reference(session,number)
     entry=None
     if cash_delta:
         entry=CashEntry.objects.create(session=session,actor=request.user,direction="in" if cash_delta>0 else "out",amount=abs(cash_delta),reason=f"{reference} · {kind}")
@@ -105,7 +105,7 @@ def filtered(request,k):
             return Case(When(**{field+"__lt":10000,"then":LPad(Cast(field,CharField()),4,Value("0"))}),default=Cast(field,CharField()),output_field=CharField())
         kiosk_number=padded("session__kiosk__number")
         qs=qs.annotate(
-            tx_reference=Concat(Value("TX-K-"),kiosk_number,Value("-"),Replace(Cast("session__business_date",CharField()),Value("-"),Value("")),Value("-"),padded("number")),
+            tx_reference=Concat(Value("TX-K-"),kiosk_number,Value("-"),Replace(Cast("session__business_date",CharField()),Value("-"),Value("")),Case(When(session__session_number=1,then=Value("")),default=Concat(Value("-S"),padded("session__session_number")),output_field=CharField()),Value("-"),padded("number")),
             wallet_reference=Concat(Value("MM-K-"),kiosk_number,Value("-"),padded("account__number")),
             actor_name=Concat("actor__first_name",Value(" "),"actor__last_name"))
         qs=qs.filter(Q(tx_reference__icontains=q)|Q(wallet_reference__icontains=q)|Q(operator_reference__icontains=q)|Q(account__phone__icontains=q)|Q(actor_name__icontains=q))
