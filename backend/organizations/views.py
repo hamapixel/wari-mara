@@ -53,7 +53,7 @@ def endpoint(method, scoped=False, permission=None, founder=False, strong=False)
                         oid = kwargs.pop("org_id")
                         qs = Organization.objects
                         if method == "POST":
-                            qs = qs.select_for_update()
+                            qs = qs.select_for_update(of=('self',))
                         org = qs.filter(pk=oid,memberships__user=request.user,memberships__active=True).first()
                         if not org:
                             return error("Organisation introuvable.",404)
