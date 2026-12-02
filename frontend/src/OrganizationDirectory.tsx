@@ -39,7 +39,7 @@ export function MemberDirectory({organizationId,revision,disabled,render}:{organ
   },[key,organizationId,query,page])
   const current=result?.key===key?result.data:null
   const error=failure?.key===key?failure.message:''
-  return <><SearchBox value={query} onChange={v=>{setQuery(v);setPage(1)}} placeholder="Rechercher un membre ou un rôle" disabled={disabled}/>
+  return <><SearchBox value={query} onChange={v=>{setQuery(v);setPage(1)}} placeholder="Nom, matricule ou rôle" disabled={disabled}/>
     {error?<div role="alert" className="auth-feedback error"><span>{error}</span><button className="org-link" disabled={disabled} onClick={()=>setRetry(v=>v+1)}>Réessayer</button></div>:!current?<p role="status">Chargement des membres…</p>:<>
       {current.members.length?current.members.map(render):<p>Aucun membre trouvé.</p>}
       <Pages page={current.page} pages={current.pages} total={current.total} onChange={setPage} disabled={disabled}/>

@@ -1,6 +1,7 @@
 import uuid
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction, router
+from django.db.models import Max
 
 class Organization(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -24,11 +25,28 @@ class Membership(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="memberships")
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="memberships")
     role = models.ForeignKey(Role, null=True, blank=True, on_delete=models.PROTECT)
+    number = models.PositiveIntegerField(null=True,blank=True,editable=False)
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["organization", "user"], name="org_unique_member")]
+        constraints = [models.UniqueConstraint(fields=["organization", "user"], name="org_unique_member"),
+            models.UniqueConstraint(fields=["organization","number"],name="org_unique_employee_number"),
+            models.CheckConstraint(condition=models.Q(number__isnull=True)|models.Q(number__gt=0),name="employee_positive_number")]
+
+    @property
+    def reference(self):
+        return f"EMP-{self.number:04d}" if self.number is not None else None
+
+    def save(self,*args,**kwargs):
+        if self._state.adding and self.number is None:
+            db=kwargs.get("using") or router.db_for_write(type(self),instance=self)
+            with transaction.atomic(using=db):
+                org=Organization.objects.using(db).select_for_update().get(pk=self.organization_id)
+                if self.user_id!=org.founder_id:
+                    self.number=(Membership.objects.using(db).filter(organization=org).aggregate(n=Max("number"))["n"] or 0)+1
+                return super().save(*args,**kwargs)
+        return super().save(*args,**kwargs)
 
 class Invitation(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

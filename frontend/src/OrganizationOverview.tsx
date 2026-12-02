@@ -3,7 +3,7 @@ import {Building2,Store,UsersRound,ShieldCheck,Wallet,LayoutDashboard,ChevronRig
 import {orgRequest} from './organizations'
 import type {Organization,Detail} from './organizations'
 export type OrgTab='overview'|'roles'|'team'|'kiosks'|'billing'
-const tabs=[{id:'overview',name:'Aperçu',Icon:LayoutDashboard},{id:'roles',name:'Rôles',Icon:ShieldCheck},{id:'team',name:'Équipe',Icon:UsersRound},{id:'kiosks',name:'Kiosques',Icon:Store},{id:'billing',name:'Abonnement',Icon:Wallet}] as const
+const tabs=[{id:'overview',name:'Accueil',Icon:LayoutDashboard},{id:'roles',name:'Rôles',Icon:ShieldCheck},{id:'team',name:'Équipe',Icon:UsersRound},{id:'kiosks',name:'Kiosques',Icon:Store},{id:'billing',name:'Abonnement',Icon:Wallet}] as const
 const status={active:{label:'Abonnement actif',Icon:CheckCircle2,tone:'good'},trial:{label:'Essai gratuit',Icon:Gift,tone:'good'},pending:{label:'Abonnement en attente',Icon:Clock3,tone:'waiting'},expired:{label:'Abonnement expiré',Icon:AlertCircle,tone:'danger'},blocked:{label:'Accès bloqué',Icon:LockKeyhole,tone:'danger'}} as const
 const formatDate=(value:string)=>new Date(value).toLocaleDateString('fr-FR',{timeZone:'Africa/Bamako'})
 type NavProps={org:Organization;onNavigate:(tab:OrgTab)=>void;disabled:boolean}

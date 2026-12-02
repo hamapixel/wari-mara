@@ -97,10 +97,10 @@ def index(request,data):
     return JsonResponse({"organizations":[org_data(m) for m in members],"catalog":CATALOG,"strong":privileged(request),"verified":verified(request)})
 
 def serialize_member(m, viewer):
-    return {"id":str(m.pk),"name":f"{m.user.first_name} {m.user.last_name}".strip(),
+    return {"id":str(m.pk),"reference":m.reference,"name":f"{m.user.first_name} {m.user.last_name}".strip(),
             "phone":m.user.username if is_founder(viewer) else None,
             "role_id":str(m.role_id) if m.role_id and m.role.organization_id == m.organization_id else None,
-            "founder":is_founder(m),"active":m.active}
+            "founder":is_founder(m),"active":m.active,"account_active":m.user.is_active}
 
 def member_page(request, org, viewer):
     query = request.GET.get("q", "").strip()
@@ -113,6 +113,8 @@ def member_page(request, org, viewer):
     if query:
         qs = qs.annotate(full_name=Concat("user__first_name",Value(" "),"user__last_name"))
         match = Q(full_name__icontains=query) | Q(role__organization=org,role__name__icontains=query)
+        number=query.upper().removeprefix("EMP-")
+        if number.isascii() and number.isdigit() and len(number)<=9 and query.upper().startswith("EMP-"):match |= Q(number=int(number))
         if is_founder(viewer):
             # A non-founder cannot infer hidden phone numbers through search.
             digits = query.replace(" ","").replace("-","").replace(".","")
@@ -179,6 +181,10 @@ def invite(request,data,org,member):
         return error("Rôle introuvable.",404)
     if phone == request.user.username:
         return error("Vous êtes déjà le fondateur.",409)
+    if Membership.objects.filter(organization=org,user__username=phone).exists():
+        return error("Cet employé appartient déjà à votre équipe.",409)
+    from subscriptions.service import capacity_available
+    if not capacity_available(org,"employees"):return error("Quota d’employés atteint.",409)
     if Invitation.objects.filter(organization=org,consumed=False,expires_at__gt=timezone.now()).count() >= 100:
         return error("Limite d’invitations en attente atteinte.",409)
     Invitation.objects.filter(organization=org,phone=phone,consumed=False).update(consumed=True)
