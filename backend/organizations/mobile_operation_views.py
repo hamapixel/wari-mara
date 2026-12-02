@@ -1,7 +1,8 @@
 import re
+from datetime import date
 from uuid import UUID
 from django.core.exceptions import PermissionDenied
-from django.db.models import Max
+from django.db.models import Max,Q,Sum,Count
 from django.http import JsonResponse
 from accounts.views import error,field
 from .access import is_founder,permissions
@@ -20,7 +21,8 @@ def item(row):
             "cash_before":row.cash_before,"cash_after":row.cash_after,
             "electronic_before":row.electronic_before,"electronic_after":row.electronic_after,
             "reverses":str(row.reverses_id) if row.reverses_id else None,
-            "reversed":hasattr(row,"reversal"),"date":row.created_at.isoformat()}
+            "reversed":hasattr(row,"reversal"),"reversal_reference":row.reversal.reference if hasattr(row,"reversal") else None,
+            "original_reference":row.reverses.reference if row.reverses_id else None,"business_date":row.session.business_date.isoformat(),"date":row.created_at.isoformat()}
 
 def request_uuid(data,key):
     return UUID(field(data,key,36))
@@ -79,18 +81,71 @@ def post_operation(request,data,org,member,kiosk_id,kind,permission,operation_id
     OrganizationEvent.objects.create(organization=org,actor=request.user,action="mobile_operation."+kind,target=row.pk,kiosk_context=k.pk)
     return JsonResponse({"operation":item(row),"session_version":session.version,"account_version":account.version},status=201)
 
+def filtered(request,k):
+    qs=MobileOperation.objects.filter(session__kiosk=k,account__kiosk=k)
+    kind=request.GET.get("kind","all")
+    operator=request.GET.get("operator","all")
+    state=request.GET.get("state","all")
+    q=request.GET.get("q","").strip()
+    if kind not in ("all","deposit","withdrawal","commission","reversal") or operator not in ("all","orange","moov","wave") or state not in ("all","effective","reversed") or len(q)>120:raise ValueError()
+    if kind!="all":qs=qs.filter(kind=kind)
+    if operator!="all":qs=qs.filter(account__operator=operator)
+    if state=="effective":qs=qs.filter(reversal__isnull=True).exclude(kind="reversal")
+    if state=="reversed":qs=qs.filter(Q(reversal__isnull=False)|Q(kind="reversal"))
+    if request.GET.get("session"):qs=qs.filter(session_id=UUID(request.GET["session"]))
+    if request.GET.get("account"):qs=qs.filter(account_id=UUID(request.GET["account"]))
+    start=request.GET.get("start","")
+    end=request.GET.get("end","")
+    if start:qs=qs.filter(session__business_date__gte=date.fromisoformat(start))
+    if end:qs=qs.filter(session__business_date__lte=date.fromisoformat(end))
+    if start and end and date.fromisoformat(start)>date.fromisoformat(end):raise ValueError()
+    if q:
+        match=Q(operator_reference__icontains=q)|Q(account__phone__icontains=q)|Q(actor__first_name__icontains=q)|Q(actor__last_name__icontains=q)
+        parts=q.upper().split("-")
+        if len(parts)==5 and parts[:2]==["TX","K"] and all(p.isascii() and p.isdigit() for p in parts[2:]) and len(parts[2])<=9 and len(parts[3])==8 and len(parts[4])<=9:
+            try:d=date(int(parts[3][:4]),int(parts[3][4:6]),int(parts[3][6:]))
+            except ValueError:pass
+            else:match|=Q(session__kiosk__number=int(parts[2]),session__business_date=d,number=int(parts[4]))
+        qs=qs.filter(match)
+    return qs.select_related("session__kiosk","account__kiosk","actor","reversal__session__kiosk","reverses__session__kiosk")
+
+def summary(qs):
+    # Gross entries, explicit reversals and signed movements: report period is an accounting period.
+    result=qs.aggregate(count=Count("pk"),deposit=Sum("amount",filter=Q(kind="deposit")),withdrawal=Sum("amount",filter=Q(kind="withdrawal")),commission=Sum("amount",filter=Q(kind="commission")),
+        reversal=Sum("amount",filter=Q(kind="reversal")),cash_net=Sum("cash_delta"),electronic_net=Sum("electronic_delta"),
+        commission_net=Sum("electronic_delta",filter=Q(kind="commission")|Q(kind="reversal",reverses__kind="commission")))
+    return {key:(int(value or 0) if key=="count" else str(value or 0)) for key,value in result.items()}
+
 @endpoint("GET",scoped=True,permission="cash.read")
 def index(request,data,org,member,kiosk_id):
     try:k=guard(request,org,member,kiosk_id)
     except PermissionDenied:return error("Accès refusé.",403)
-    qs=MobileOperation.objects.filter(session__kiosk=k,account__kiosk=k).select_related("session__kiosk","account__kiosk","actor","reversal")
-    kind=request.GET.get("kind","all")
-    if kind not in ("all","deposit","withdrawal","commission","reversal"):return error("Filtre invalide.")
-    if kind!="all":qs=qs.filter(kind=kind)
-    if request.GET.get("session"):qs=qs.filter(session_id=UUID(request.GET["session"]))
-    if request.GET.get("account"):qs=qs.filter(account_id=UUID(request.GET["account"]))
+    qs=filtered(request,k)
     p,meta=page(request,qs)
-    return JsonResponse({**meta,"items":[item(row) for row in p.object_list]})
+    return JsonResponse({**meta,"summary":summary(qs),"items":[item(row) for row in p.object_list]})
+
+@endpoint("GET",scoped=True,permission="reports.export")
+def report(request,data,org,member,kiosk_id):
+    try:k=guard(request,org,member,kiosk_id,"reports.export")
+    except PermissionDenied:return error("Export non autorisé.",403)
+    if "reports.read" not in permissions(member):return error("Export non autorisé.",403)
+    start=request.GET.get("start","")
+    end=request.GET.get("end","")
+    if not start or not end:return error("Choisissez une période de rapport.")
+    if not 0<=(date.fromisoformat(end)-date.fromisoformat(start)).days<=366:return error("Période maximale : 367 jours.")
+    qs=filtered(request,k)
+    rows=list(qs[:2001])
+    if len(rows)>2000:return error("Plus de 2 000 opérations : réduisez la période ou appliquez un filtre.",409)
+    # Derive printed totals from the exact snapshot of rows exported.
+    result={"count":len(rows),"deposit":0,"withdrawal":0,"commission":0,"reversal":0,"cash_net":0,"electronic_net":0,"commission_net":0}
+    for row in rows:
+        result[row.kind]+=row.amount
+        result["cash_net"]+=row.cash_delta
+        result["electronic_net"]+=row.electronic_delta
+        if row.kind=="commission" or (row.kind=="reversal" and row.reverses.kind=="commission"):result["commission_net"]+=row.electronic_delta
+    return JsonResponse({"organization":org.name,"kiosk":k.name,"kiosk_reference":k.reference,"start":start,"end":end,
+        "filters":{key:request.GET.get(key,"all" if key!="q" else "") for key in ("kind","operator","state","q")},
+        "summary":{key:value if key=="count" else str(value) for key,value in result.items()},"items":[item(row) for row in rows]})
 
 @endpoint("POST",scoped=True,permission="deposit.create",financial_write=True)
 def deposit(request,data,org,member,kiosk_id):

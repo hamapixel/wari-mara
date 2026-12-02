@@ -1,7 +1,8 @@
 from uuid import UUID
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Max,Sum,Q,Count
+from django.db.models import Max,Sum,Q,Count,F,Value,BigIntegerField
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from accounts.identity import normalize_phone
 from accounts.views import error,field
@@ -13,7 +14,7 @@ from .mobile_ledger import electronic_balance
 def account_data(row):
     return {"id":str(row.pk),"reference":row.reference,"operator":row.operator,"name":row.get_operator_display(),
             "phone":row.phone,"initial_balance":row.initial_balance,"original_balance":row.original_balance,
-            "current_balance":electronic_balance(row),"initial_locked":row.operations.exists(),
+            "current_balance":row.ledger_balance if hasattr(row,"ledger_balance") else electronic_balance(row),"initial_locked":row.ledger_count>0 if hasattr(row,"ledger_count") else row.operations.exists(),
             "active":row.active,"version":row.version,"kiosk_id":str(row.kiosk_id),
             "kiosk_name":row.kiosk.name,"kiosk_reference":row.kiosk.reference,"kiosk_active":row.kiosk.active,
             "created_at":row.created_at.isoformat()}
@@ -65,14 +66,33 @@ def totals(qs):
     return {"total_initial":safe_amount(total),"active_initial":safe_amount(active),"inactive_initial":safe_amount(total-active),"active_count":s["active_count"],"account_count":s["account_count"]}
 
 def directory(request,qs,can_create,global_view=False):
-    qs=qs.select_related("kiosk")
-    result=totals(qs)
+    # Sum each account exactly once; never multiply opening balances by journal rows.
+    qs=qs.select_related("kiosk").annotate(
+        ledger_balance=F("initial_balance")+Coalesce(Sum("operations__electronic_delta"),Value(0),output_field=BigIntegerField()),
+        ledger_count=Count("operations"))
+    active_initial=total_initial=active_current=total_current=active_count=account_count=0
+    groups={}
+    for row in qs.iterator(chunk_size=500):
+        account_count+=1
+        total_initial+=row.initial_balance
+        total_current+=row.ledger_balance
+        g=groups.setdefault(row.operator,{"operator":row.operator,"amount":0,"current_amount":0,"count":0})
+        g["count"]+=1
+        if row.active and row.kiosk.active:
+            active_count+=1
+            active_initial+=row.initial_balance
+            active_current+=row.ledger_balance
+            g["amount"]+=row.initial_balance
+            g["current_amount"]+=row.ledger_balance
     selected=filtered(request,qs,global_view)
     p,meta=page(request,selected)
-    groups=qs.order_by().values("operator").annotate(amount=Sum("initial_balance",filter=Q(active=True,kiosk__active=True)),count=Count("pk"))
+    result={"total_initial":safe_amount(total_initial),"active_initial":safe_amount(active_initial),
+            "inactive_initial":safe_amount(total_initial-active_initial),"active_count":active_count,"account_count":account_count,
+            "total_current":safe_amount(total_current),"active_current":safe_amount(active_current),
+            "inactive_current":safe_amount(total_current-active_current)}
     return JsonResponse({**result,**meta,"accounts":[account_data(row) for row in p.object_list],
         "can_create":can_create,"operators":[{"id":v,"name":l} for v,l in MobileMoneyAccount.Operator.choices],
-        "by_operator":[{"operator":g["operator"],"amount":safe_amount(g["amount"] or 0),"count":g["count"]} for g in groups]})
+        "by_operator":[{**g,"amount":safe_amount(g["amount"]),"current_amount":safe_amount(g["current_amount"])} for g in groups.values()]})
 
 @endpoint("GET",scoped=True,permission="kiosks.read")
 def index(request,data,org,member,kiosk_id):

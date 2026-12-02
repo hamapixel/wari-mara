@@ -2,6 +2,7 @@ from django.urls import path
 from . import views, kiosk_views, employee_views, mobile_money_views, cash_views, mobile_operation_views
 urlpatterns = [
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/",mobile_operation_views.index),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/report/",mobile_operation_views.report),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/deposit/",mobile_operation_views.deposit),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/withdrawal/",mobile_operation_views.withdrawal),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/commission/",mobile_operation_views.commission),
