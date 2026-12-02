@@ -284,5 +284,20 @@ def test_receipt_sequence_restarts_each_calendar_year(client):
     assert create(2026).reference=="WM-2026-000002"
     assert ReceiptSequence.objects.count()==2
 
-## Configuration simplifiée des formules
-Deux types immuables à la création : payante (deux tarifs strictement positifs) ou essai uniquement (0 FCFA pour les deux). Une formule d’essai ne peut jamais être encaissée et ne figure pas parmi les offres payantes du client. La politique d’essai existante sélectionne la formule offerte et la durée ; aucune offre gratuite permanente, aucun paiement fictif. L’ancien modèle d’essai basé sur une formule payante reste compatible. Le calcul annuel est une aide de saisie (12 mensualités ou 1 à 3 mois offerts), le tarif enregistré reste modifiable. Les offres existantes sont préservées. Quotas avec interrupteur illimité et boutons +/−. Aucun tarif commercial préconfiguré.
+def test_trial_only_formula_has_no_cash_payment_and_immutable_type(client):
+    c,u,org,p=setup_billing(client)
+    data={"name":"Gratuit","monthly_price":0,"annual_price":0,"trial_only":True,"max_employees":1}
+    assert send(client,"plans/create/",{**data,"trial_only":False}).status_code==400
+    assert send(client,"plans/create/",{**data,"monthly_price":1}).status_code==400
+    response=send(client,"plans/create/",data)
+    assert response.status_code==200
+    free=Plan.objects.get(pk=response.json()["plan"]["id"])
+    assert free.trial_only and free.max_employees==1
+    assert send(client,f"plans/{free.pk}/",{**data,"trial_only":False,"monthly_price":1,"annual_price":12}).status_code==409
+    assert send(client,"receipts/collect/",body(org,free,amount=1)).status_code==404
+    assert send(client,"receipts/collect/",body(org,free,amount=0)).status_code==400
+    assert send(client,"policy/save/",{"trial_days":14,"trial_plan":str(free.pk)}).status_code==200
+    assert send(client,"trial/grant/",{"organization_id":str(org.pk)}).status_code==201
+    assert access_data(org)["access"]=="trial"
+    assert not CashReceipt.objects.exists()
+    assert all(x["id"]!=str(free.pk) for x in c.get(f"/api/v1/billing/{org.pk}/").json()["plans"])

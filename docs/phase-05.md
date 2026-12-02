@@ -22,3 +22,6 @@ Le bouton Voir le reçu ouvre un écran interne dédié, recharge le détail via
 
 ## Numéros de reçu
 Le numéro public WM-AAAA-000001 est attribué côté serveur à l'encaissement, via compteur annuel verrouillé et contrainte unique. La migration 0003 numérote les reçus existants par année, dans l'ordre date/UUID; les UUID et les références d'idempotence restent inchangés. Les reçus remboursés gardent leur numéro. La recherche administrateur accepte le numéro public, et les vues administrateur et client impriment le même numéro. Les anciennes copies déjà imprimées ne sont pas modifiées. La séquence est commune à toute la plateforme, pas par organisation.
+
+## Configuration simplifiée des formules
+Deux types immuables à la création : payante (deux tarifs strictement positifs) ou essai uniquement (0 FCFA pour les deux). Une formule d’essai ne peut jamais être encaissée et ne figure pas parmi les offres payantes du client. La politique d’essai existante sélectionne la formule offerte et la durée ; aucune offre gratuite permanente, aucun paiement fictif. L’ancien modèle d’essai basé sur une formule payante reste compatible. Le calcul annuel est une aide de saisie (12 mensualités ou 1 à 3 mois offerts), le tarif enregistré reste modifiable. Les offres existantes sont préservées. Quotas avec interrupteur illimité et boutons +/−. Aucun tarif commercial préconfiguré.
