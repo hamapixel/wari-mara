@@ -283,3 +283,6 @@ def test_receipt_sequence_restarts_each_calendar_year(client):
     assert create(2027).reference=="WM-2027-000001"
     assert create(2026).reference=="WM-2026-000002"
     assert ReceiptSequence.objects.count()==2
+
+## Configuration simplifiée des formules
+Deux types immuables à la création : payante (deux tarifs strictement positifs) ou essai uniquement (0 FCFA pour les deux). Une formule d’essai ne peut jamais être encaissée et ne figure pas parmi les offres payantes du client. La politique d’essai existante sélectionne la formule offerte et la durée ; aucune offre gratuite permanente, aucun paiement fictif. L’ancien modèle d’essai basé sur une formule payante reste compatible. Le calcul annuel est une aide de saisie (12 mensualités ou 1 à 3 mois offerts), le tarif enregistré reste modifiable. Les offres existantes sont préservées. Quotas avec interrupteur illimité et boutons +/−. Aucun tarif commercial préconfiguré.

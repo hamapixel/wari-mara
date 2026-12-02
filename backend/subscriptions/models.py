@@ -10,13 +10,14 @@ class Plan(models.Model):
     max_employees = models.PositiveIntegerField(null=True, blank=True)
     max_kiosks = models.PositiveIntegerField(null=True, blank=True)
     max_roles = models.PositiveIntegerField(null=True, blank=True)
+    trial_only = models.BooleanField(default=False)
     monthly_price = models.PositiveIntegerField()
     annual_price = models.PositiveIntegerField()
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=models.Q(monthly_price__gt=0, annual_price__gt=0),name="plan_positive_prices")
+            models.CheckConstraint(condition=models.Q(trial_only=False,monthly_price__gt=0,annual_price__gt=0)|models.Q(trial_only=True,monthly_price=0,annual_price=0),name="plan_prices_by_type")
         ]
 
 class ReceiptSequence(models.Model):

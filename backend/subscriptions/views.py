@@ -14,8 +14,11 @@ from .service import access_data, founder_eligible, add_months, paid_periods, fi
 
 MAX_PRICE=100_000_000
 
+def valid_prices(trial_only,monthly,annual):
+    return monthly==annual==0 if trial_only else monthly>0 and annual>0
+
 def plan_data(p):
-    return {"id":str(p.pk),"name":p.name,"monthly_price":p.monthly_price,"annual_price":p.annual_price,"active":p.active,"max_employees":p.max_employees,"max_kiosks":p.max_kiosks,"max_roles":p.max_roles}
+    return {"id":str(p.pk),"name":p.name,"monthly_price":p.monthly_price,"annual_price":p.annual_price,"active":p.active,"trial_only":p.trial_only,"max_employees":p.max_employees,"max_kiosks":p.max_kiosks,"max_roles":p.max_roles}
 
 def receipt_data(r):
     p=getattr(r,"period",None)
@@ -35,8 +38,10 @@ def save_plan(request,data,plan_id=None):
     monthly=data.get("monthly_price")
     annual=data.get("annual_price")
     active=data.get("active",True)
-    if any(type(x) is not int or not 1<=x<=MAX_PRICE for x in (monthly,annual)) or type(active) is not bool:
-        return error("Tarifs entiers positifs en FCFA requis.")
+    trial_only=data.get("trial_only",None)
+    if "trial_only" in data and type(trial_only) is not bool:return error("Type de formule invalide.")
+    if any(type(x) is not int or not 0<=x<=MAX_PRICE for x in (monthly,annual)) or type(active) is not bool:
+        return error("Tarifs entiers en FCFA requis.")
     try:
         with transaction.atomic():
             quota={k:data[k] for k in ("max_employees","max_kiosks","max_roles") if k in data}
@@ -45,11 +50,15 @@ def save_plan(request,data,plan_id=None):
             if plan_id:
                 p=Plan.objects.select_for_update().filter(pk=plan_id).first()
                 if not p:return error("Formule introuvable.",404)
+                if trial_only is not None and p.trial_only!=trial_only:return error("Le type d’une formule existante ne peut pas être modifié.",409)
+                if not valid_prices(p.trial_only,monthly,annual):return error("Tarifs incompatibles avec le type de formule.")
                 p.name,p.monthly_price,p.annual_price,p.active=name,monthly,annual,active
                 for k,value in quota.items():setattr(p,k,value)
                 p.save(update_fields=["name","monthly_price","annual_price","active",*quota])
             else:
-                p=Plan.objects.create(name=name,monthly_price=monthly,annual_price=annual,active=active,**quota)
+                trial_only=bool(trial_only)
+                if not valid_prices(trial_only,monthly,annual):return error("Tarifs incompatibles avec le type de formule.")
+                p=Plan.objects.create(name=name,monthly_price=monthly,annual_price=annual,active=active,trial_only=trial_only,**quota)
             event("plan.updated" if plan_id else "plan.created",request.user,p.pk)
     except IntegrityError:
         return error("Ce nom de formule existe déjà.",409)
@@ -89,7 +98,7 @@ def collect(request,data):
     if CashReceipt.objects.filter(organization=org,period__isnull=True,refund__isnull=True).exists():
         return error("Un encaissement non activé existe déjà pour cette organisation.",409)
     if not founder_eligible(org):return error("Le dossier du fondateur doit être approuvé et son téléphone vérifié.",409)
-    p=Plan.objects.select_for_update().filter(pk=pid,active=True).first()
+    p=Plan.objects.select_for_update().filter(pk=pid,active=True,trial_only=False).first()
     if not p:return error("Formule indisponible.",404)
     if not fits_plan(org,p):return error("Les quotas de cette formule sont dépassés.",409)
     price=p.monthly_price if months==1 else p.annual_price

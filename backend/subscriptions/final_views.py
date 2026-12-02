@@ -95,7 +95,7 @@ def report(request):
 def client_billing(request,data,org,member):
     plan,_=entitlement(org)
     p=BillingPolicy.objects.filter(pk=1).first()
-    return JsonResponse({"subscription":access_data(org),"usage":usage(org),"limits":limits(plan),"plans":[plan_data(x) for x in Plan.objects.filter(active=True).order_by("name")],"trial_days":p.trial_days if p else 0,"trial_used":Trial.objects.filter(organization=org).exists(),"reminders":[{"kind":r.kind,"ends_at":r.ends_at.isoformat()} for r in ExpiryReminder.objects.filter(organization=org).order_by("-created_at")[:10]]})
+    return JsonResponse({"subscription":access_data(org),"usage":usage(org),"limits":limits(plan),"plans":[plan_data(x) for x in Plan.objects.filter(active=True,trial_only=False).order_by("name")],"trial_days":p.trial_days if p else 0,"trial_used":Trial.objects.filter(organization=org).exists(),"reminders":[{"kind":r.kind,"ends_at":r.ends_at.isoformat()} for r in ExpiryReminder.objects.filter(organization=org).order_by("-created_at")[:10]]})
 
 @endpoint("GET",scoped=True,founder=True)
 def client_receipts(request,data,org,member):
