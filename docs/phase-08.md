@@ -1,8 +1,6 @@
 # P08 — Caisse physique : cadrage initial
 
-Statut : travail préparatoire sur une branche empilée sur P07 (97bb340).
-P07 reste non fusionnée tant que les contrôles CI ne sont pas confirmés.
-Cette branche devra être alignée sur le commit de fusion P07 avant une PR vers main.
+Statut : P07 fusionnée sur main (8f60e9b); P08 alignée et PR #8 en brouillon.
 
 ## Règles métier proposées
 - Les espèces physiques sont distinctes des comptes électroniques et des encaissements SaaS.
@@ -31,3 +29,6 @@ Module pur cash_count.py et tests de comptage, validation stricte et rapprocheme
 
 ## Lot cycle métier
 Session unique par jour et kiosque, verrou organisation et version pour les écritures. Ouverture par montant déclaré, motif en cas d’écart avec le dernier comptage; mouvements physiques manuels motivés, nouvelle permission cash.move. L’agent ouvre et gère sa propre caisse; le fondateur MFA peut intervenir si l’agent est absent ou suspendu. Après minuit, mouvements interdits jusqu’à clôture; clôture conservée avec comptage et écart. Approbation séparée interdite à l’ouvreur et au clôtureur; elle reconnaît l’écart mais ne change aucun montant. Une entreprise individuelle seule peut continuer, avec un écart en attente tant qu’un autre responsable autorisé n’est pas disponible. Abonnement actif requis y compris clôture; rétablir l’accès pour clôturer si expiré. Fermeture de kiosque refusée avec caisse ouverte. Rapports de clôture par session, journal paginé. Aucun dépôt/retrait opérateur ni double comptage des comptes électroniques. Les écritures et clôtures ne sont pas modifiables par API; corrections compensatoires futures. Version invalide refuse une répétition du mouvement; actualiser et vérifier le journal après interruption réseau.
+
+## Lot UI et tests
+Caisse depuis Kiosques > Voir le kiosque, aucune nouvelle navigation globale. Entrées et sorties physiques, clôture par coupures avec saisie et +/−, validation explicite, historique filtré et journal paginés, rapport récapitulatif de clôture avec détail du comptage et prévisualisation interne A4 portrait/paysage (impression ou PDF via navigateur). Pas d'export PDF serveur ni de rapport consolidé multi-kiosques dans ce lot. Thème sombre sur l'espace caisse; document blanc. Les historiques clos de kiosque fermé restent lisibles par le fondateur actif, modifications interdites. Ajout de 8 tests API (dont course PostgreSQL) et 8 tests frontend. À vérifier : migration, CI, contrôle visuel mobile et impression. Les rôles existants ne reçoivent pas automatiquement cash.move; le fondateur doit l'attribuer. La PR reste en brouillon.

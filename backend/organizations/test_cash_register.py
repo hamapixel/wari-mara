@@ -1,0 +1,176 @@
+from datetime import timedelta
+from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+import pytest
+from django.db import connection,close_old_connections
+from django.test import Client
+from django.utils import timezone
+from .test_organizations import BASE,send,make,secure,create_role,throttle
+from .test_kiosks import ready,create,change,assign
+from .test_managed_employees import provision,login,personal
+from .models import CashSession,CashEntry,Membership,OrganizationEvent,MobileMoneyAccount
+from .cash_views import business_day
+from subscriptions.models import Trial
+
+pytestmark=pytest.mark.django_db
+RIGHTS=["kiosks.read","cash.read","cash.open","cash.move","cash.close","reports.read","reports.export"]
+
+def path(org,k,tail=""):
+    return f"{org.pk}/kiosks/{k.pk}/cash/"+tail
+
+def open_row(client,org,k,amount=100000):
+    r=send(client,path(org,k,"open/"),{"opening_amount":amount})
+    assert r.status_code==201,r.content
+    return r.json()["session"]
+
+def mutate(client,org,k,row,action,**data):
+    return send(client,path(org,k,row["id"]+"/"+action+"/"),{"version":row["version"],**data})
+
+def agent(owner,org,k,rights=RIGHTS):
+    role=create_role(owner,org,rights)
+    creds=provision(owner,org,role,k)
+    b=Client()
+    assert login(b,creds).status_code==200
+    assert personal(b,creds).status_code==200
+    return b,Membership.objects.get(pk=creds["employee"]["id"])
+
+def test_daily_open_move_close_report_and_immutable_history(client):
+    owner,org,_=ready(client)
+    k=create(client,org,"Principal")
+    row=open_row(client,org,k)
+    assert row["reference"]==f"CA-K-0001-{business_day():%Y%m%d}"
+    assert send(client,path(org,k,"open/"),{"opening_amount":100}).status_code==409
+    first=mutate(client,org,k,row,"move",direction="in",amount=25000,reason="Apport espèces")
+    assert first.status_code==201,first.content
+    assert mutate(client,org,k,row,"move",direction="in",amount=25000,reason="Apport espèces").status_code==409
+    row=first.json()["session"]
+    assert row["expected"]==125000
+    assert mutate(client,org,k,row,"move",direction="out",amount=125001,reason="Sortie trop élevée").status_code==409
+    second=mutate(client,org,k,row,"move",direction="out",amount=5000,reason="Retrait de fonds")
+    assert second.status_code==201,second.content
+    row=second.json()["session"]
+    result=mutate(client,org,k,row,"close",counts={"note_10000":12},expected=1)
+    assert result.status_code==200,result.content
+    closed=result.json()["session"]
+    assert closed["expected"]==120000 and closed["counted"]==120000 and closed["difference"]==0
+    assert closed["status"]=="balanced"
+    assert mutate(client,org,k,closed,"move",direction="in",amount=1,reason="Test refus").status_code==409
+    assert mutate(client,org,k,closed,"close",counts={}).status_code==409
+    assert send(client,path(org,k,"open/"),{"opening_amount":100}).status_code==409
+    assert client.get(BASE+path(org,k,"history/"),{"start":closed["date"],"end":closed["date"],"state":"closed"}).json()["total"]==1
+    entries=client.get(BASE+path(org,k,row["id"]+"/entries/")).json()
+    assert entries["total"]==2 and entries["items"][0]["direction"]=="out"
+    report=client.get(BASE+path(org,k,row["id"]+"/report/")).json()
+    assert report["entry_count"]==2 and report["session"]["counted"]==120000
+    assert CashEntry.objects.count()==2 and MobileMoneyAccount.objects.count()==0
+    assert OrganizationEvent.objects.filter(organization=org,actor=owner,action="cash.closed",target=row["id"]).exists()
+
+def test_employee_can_operate_but_not_approve_own_discrepancy(client):
+    owner,org,_=ready(client)
+    k=create(client,org,"Principal")
+    b,m=agent(client,org,k,RIGHTS+["reconciliation.approve"])
+    row=open_row(b,org,k,20000)
+    assert mutate(b,org,k,row,"close",counts={"note_10000":1}).status_code==400
+    r=mutate(b,org,k,row,"close",counts={"note_10000":1},reason="Manque constaté")
+    assert r.status_code==200,r.content
+    row=r.json()["session"]
+    assert row["status"]=="pending" and row["difference"]==-10000 and not row["can_approve"]
+    assert mutate(b,org,k,row,"approve",reason="Contrôle effectué").status_code==403
+    approval=mutate(client,org,k,row,"approve",reason="Écart contrôlé et accepté")
+    assert approval.status_code==200,approval.content
+    data=approval.json()["session"]
+    assert data["status"]=="approved" and data["difference"]==-10000
+    assert CashSession.objects.get(pk=row["id"]).approved_by_id==owner.pk
+    assert mutate(client,org,k,data,"approve",reason="Deuxième validation").status_code==409
+    assert send(b,f"{org.pk}/roles/",{"name":"Admin","permissions":[]}).status_code==403
+
+def test_kiosk_and_tenant_permissions_and_report_export(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    other_k=create(client,org,"Second")
+    row=open_row(client,org,k)
+    assert mutate(client,org,k,row,"close",counts={"note_10000":10}).status_code==200
+    b,m=agent(client,org,k,["kiosks.read","cash.read","reports.read"])
+    assert b.get(BASE+path(org,k)).status_code==200
+    assert b.get(BASE+path(org,k,row["id"]+"/report/")).status_code==403
+    assert send(b,path(org,k,"open/"),{"opening_amount":10}).status_code==403
+    assert b.get(BASE+path(org,other_k)).status_code==403
+    assert client.get(BASE+path(org,other_k,row["id"]+"/entries/")).status_code==404
+    other=Client()
+    _,org2,_=ready(other,"70222222")
+    assert other.get(BASE+path(org,k)).status_code==404
+    assert Client().get(BASE+path(org,k)).status_code==401
+    assert assign(client,org,k,m,False).status_code==200
+    assert b.get(BASE+path(org,k)).status_code==403
+
+def test_old_session_must_close_before_next_day_opening(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    row=open_row(client,org,k,10000)
+    with patch("organizations.cash_views.business_day",return_value=business_day()+timedelta(days=1)):
+        assert client.get(BASE+path(org,k)).json()["session"]["stale"]
+        assert send(client,path(org,k,"open/"),{"opening_amount":10000}).status_code==409
+        assert mutate(client,org,k,row,"move",direction="in",amount=1,reason="Jour ancien").status_code==409
+        assert mutate(client,org,k,row,"close",counts={"note_10000":1}).status_code==200
+        assert send(client,path(org,k,"open/"),{"opening_amount":5000}).status_code==400
+        new=send(client,path(org,k,"open/"),{"opening_amount":5000,"reason":"Fonds retirés après clôture"})
+        assert new.status_code==201,new.content
+
+def test_closing_kiosk_blocked_until_cash_closed_and_report_preserved(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    row=open_row(client,org,k,0)
+    assert change(client,org,k,False).status_code==409
+    assert mutate(client,org,k,row,"close",counts={}).status_code==200
+    assert change(client,org,k,False).status_code==200
+    assert client.get(BASE+path(org,k,row["id"]+"/report/")).status_code==200
+    assert send(client,path(org,k,"open/"),{"opening_amount":0}).status_code==403
+
+def test_expired_subscription_and_founder_mfa(client):
+    owner,org,_=ready(client)
+    k=create(client,org,"Principal")
+    row=open_row(client,org,k)
+    Trial.objects.filter(organization=org).update(ends_at=timezone.now()-timedelta(seconds=1))
+    assert mutate(client,org,k,row,"move",direction="in",amount=100,reason="Test expiré").status_code==403
+    assert client.get(BASE+path(org,k)).status_code==403
+    Trial.objects.filter(organization=org).update(ends_at=timezone.now()+timedelta(days=1))
+    session=client.session
+    session.pop("mfa_nonce",None)
+    session.save()
+    assert client.get(BASE+path(org,k)).status_code in (401,403)
+    assert CashEntry.objects.count()==0
+
+def test_invalid_amount_count_version_and_reason(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    for amount in (True,-1,1.5,"1000",1000000000000):
+        assert send(client,path(org,k,"open/"),{"opening_amount":amount}).status_code==400
+    row=open_row(client,org,k)
+    assert mutate(client,org,k,row,"move",direction="in",amount=0,reason="Motif valide").status_code==400
+    assert mutate(client,org,k,row,"move",direction="in",amount=10,reason="").status_code==400
+    assert mutate(client,org,k,row,"close",counts={"note_10000":True},reason="Test invalide").status_code==400
+    assert send(client,path(org,k,row["id"]+"/move/"),{"version":True,"amount":10,"direction":"in","reason":"Motif valide"}).status_code==409
+    assert CashEntry.objects.count()==0
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_moves_with_same_version_cannot_double_book(client):
+    if connection.vendor!="postgresql":pytest.skip("PostgreSQL row locks required")
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    row=open_row(client,org,k)
+    cookies=client.cookies
+    gate=Barrier(2)
+    def attempt(_):
+        close_old_connections()
+        try:
+            b=Client()
+            b.cookies=cookies.copy()
+            gate.wait(timeout=10)
+            return mutate(b,org,k,row,"move",direction="in",amount=5000,reason="Même version").status_code
+        finally:close_old_connections()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        result=list(pool.map(attempt,range(2)))
+    assert sorted(result)==[201,409]
+    assert CashEntry.objects.count()==1
+    assert client.get(BASE+path(org,k)).json()["session"]["expected"]==105000
