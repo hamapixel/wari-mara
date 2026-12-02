@@ -4,6 +4,7 @@ from accounts.security import security_state, has_mfa_session
 from .models import Organization, Membership
 
 CATALOG = {
+    "kiosks.read": "Consulter les kiosques affectés",
     "team.read": "Consulter les employés",
     "cash.read": "Consulter les soldes",
     "cash.open": "Ouvrir une caisse",
@@ -61,3 +62,19 @@ def require_financial_access(request, organization_id, permission):
     if access_data(member.organization)["access"] not in ("active","trial"):
         raise PermissionDenied("Abonnement professionnel non actif.")
     return member
+
+def require_kiosk_access(request, organization_id, kiosk_id, permission):
+    """Mandatory guard for future kiosk-specific financial endpoints.
+
+    Call inside a transaction with user then organization locked for writes.
+    Never use a client-selected kiosk identifier without this check.
+    """
+    from .models import Kiosk
+    member = require_financial_access(request,organization_id,permission)
+    qs = Kiosk.objects.filter(pk=kiosk_id,organization_id=organization_id,active=True)
+    if not is_founder(member):
+        qs = qs.filter(assignments__member=member,assignments__member__organization_id=organization_id)
+    kiosk = qs.first()
+    if not kiosk:
+        raise PermissionDenied("Kiosque non autorisé.")
+    return member,kiosk

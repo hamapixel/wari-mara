@@ -1,6 +1,13 @@
 from django.urls import path
-from . import views
+from . import views, kiosk_views
 urlpatterns = [
+    path("<uuid:org_id>/kiosks/",kiosk_views.index),
+    path("<uuid:org_id>/kiosks/create/",kiosk_views.create),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/",kiosk_views.detail),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/update/",kiosk_views.update),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/members/",kiosk_views.assignments),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/members/<uuid:member_id>/",kiosk_views.assign),
+
     path("",views.index),
     path("accept/",views.accept),
     path("<uuid:org_id>/",views.detail),

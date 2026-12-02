@@ -46,3 +46,30 @@ class OrganizationEvent(models.Model):
     action = models.CharField(max_length=40)
     target = models.UUIDField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+class Kiosk(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    organization = models.ForeignKey(Organization,on_delete=models.PROTECT,related_name="kiosks")
+    number = models.PositiveIntegerField(editable=False)
+    name = models.CharField(max_length=120)
+    location = models.CharField(max_length=180,blank=True)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["organization","number"],name="org_unique_kiosk_number"),
+            models.UniqueConstraint(fields=["organization","name"],name="org_unique_kiosk_name"),
+            models.CheckConstraint(condition=models.Q(number__gt=0),name="kiosk_positive_number"),
+        ]
+        ordering = ["number"]
+
+    @property
+    def reference(self):
+        return f"K-{self.number:04d}"
+
+class KioskAssignment(models.Model):
+    kiosk = models.ForeignKey(Kiosk,on_delete=models.PROTECT,related_name="assignments")
+    member = models.ForeignKey(Membership,on_delete=models.PROTECT,related_name="kiosk_assignments")
+    assigned_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["kiosk","member"],name="unique_kiosk_assignment")]

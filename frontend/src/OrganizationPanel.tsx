@@ -1,15 +1,16 @@
 import { useEffect,useRef,useState } from 'react'
 import type { FormEvent } from 'react'
 import { RoleDirectory, MemberDirectory } from './OrganizationDirectory'
-import { ArrowLeft, Building2, CheckCircle2, CircleAlert, Copy, LockKeyhole, Plus, ShieldCheck, UsersRound, X, RefreshCw, MailPlus } from 'lucide-react'
+import { ArrowLeft, Building2, CheckCircle2, CircleAlert, Copy, LockKeyhole, Plus, ShieldCheck, UsersRound, X, RefreshCw, MailPlus, Store } from 'lucide-react'
 import { orgRequest } from './organizations'
 import type { Overview, Detail, Role, Member } from './organizations'
 import { normalizePhone } from './auth'
 import './organizations.css'
 import { ClientBilling } from './ClientBilling'
+import { KioskPanel } from './KioskPanel'
 
-type Tab='overview'|'roles'|'team'|'billing'
-const eventNames:Record<string,string>={'role.created':'Rôle créé','role.updated':'Rôle modifié','member.updated':'Employé modifié','invitation.created':'Invitation créée','invitation.cancelled':'Invitation annulée','invitation.accepted':'Invitation acceptée'}
+type Tab='overview'|'roles'|'team'|'billing'|'kiosks'
+const eventNames:Record<string,string>={'role.created':'Rôle créé','role.updated':'Rôle modifié','member.updated':'Employé modifié','invitation.created':'Invitation créée','invitation.cancelled':'Invitation annulée','invitation.accepted':'Invitation acceptée','kiosk.created':'Kiosque créé','kiosk.updated':'Kiosque modifié','kiosk.assigned':'Employé affecté','kiosk.unassigned':'Affectation retirée'}
 
 export function OrganizationPanel({onBack,onSecurity}:{onBack:()=>void;onSecurity:()=>void}){
   const [overview,setOverview]=useState<Overview|null>(null)
@@ -87,7 +88,8 @@ export function OrganizationPanel({onBack,onSecurity}:{onBack:()=>void;onSecurit
         <section className="org-hero"><div><p>{org.kind==='owner'?'Organisation professionnelle':'Activité indépendante'}</p><h2>{org.name}</h2><span>{org.founder?'Fondateur':'Membre de l’équipe'} · {org.access==='trial'?'Essai gratuit':org.access==='active'?'Abonnement actif':org.access==='expired'?'Abonnement expiré':org.access==='blocked'?'Accès bloqué':'Accès professionnel en attente'}</span></div><Building2 size={42} strokeWidth={1.4}/></section>
         <div className="org-notice"><LockKeyhole size={20}/><div><strong>{org.access==="trial"?"Essai gratuit":org.access==="active"?"Abonnement actif":org.access==="expired"?"Abonnement expiré":org.access==="blocked"?"Accès bloqué":"Abonnement en attente"}</strong><p>{org.plan?org.plan+" · Échéance : "+(org.ends_at?new Date(org.ends_at).toLocaleDateString("fr-FR",{timeZone:"Africa/Bamako"}):"—"):"Contactez WariMara pour l’activation en espèces."} {(org.access==="active"||org.access==="trial")?"Les modules métier seront ajoutés dans les prochaines phases.":"Les opérations professionnelles restent bloquées."}</p></div></div>
         {org.founder&&!canManage&&<div className="org-notice security"><ShieldCheck size={20}/><div><strong>Sécurisez votre compte</strong><p>Vérification téléphonique et double authentification obligatoires pour administrer les rôles et employés.</p><button className="org-link" onClick={onSecurity}>Configurer la sécurité</button></div></div>}
-        <nav className="org-tabs" aria-label="Gestion de l’organisation">{([{id:'overview',name:'Aperçu',icon:Building2},{id:'roles',name:'Rôles',icon:ShieldCheck},{id:'team',name:'Équipe',icon:UsersRound},{id:'billing',name:'Abonnement',icon:LockKeyhole}] as const).filter(t=>t.id!=='billing'||org.founder).map(({id,name,icon:Icon})=><button key={id} aria-current={tab===id?'page':undefined} onClick={()=>go(id)} disabled={busy}><Icon size={18}/>{name}</button>)}</nav>
+        <nav className="org-tabs" aria-label="Gestion de l’organisation">{([{id:'overview',name:'Aperçu',icon:Building2},{id:'roles',name:'Rôles',icon:ShieldCheck},{id:'team',name:'Équipe',icon:UsersRound},{id:'kiosks',name:'Kiosques',icon:Store},{id:'billing',name:'Abonnement',icon:LockKeyhole}] as const).filter(t=>(t.id!=='billing'||org.founder)&&(t.id!=='kiosks'||org.permissions.includes('kiosks.read'))).map(({id,name,icon:Icon})=><button key={id} aria-current={tab===id?'page':undefined} onClick={()=>go(id)} disabled={busy}><Icon size={18}/>{name}</button>)}</nav>
+        {tab==='kiosks'&&org.permissions.includes('kiosks.read')&&<KioskPanel key={org.id} org={org} canManage={canManage} verified={Boolean(overview?.verified)} onSecurity={onSecurity} revision={revision}/>}
         {tab==='billing'&&org.founder&&<ClientBilling key={org.id} orgId={org.id}/>}
         {tab==='overview'&&<div className="org-grid"><section className="org-card"><h2>Votre accès</h2><p>{org.founder?'Vous contrôlez les paramètres et les permissions de votre organisation.':'Les permissions sont attribuées par le fondateur.'}</p><div className="org-chips">{org.permissions.filter(k=>overview?.catalog[k]).map(k=><span key={k}>{overview?.catalog[k]}</span>)}</div>{!org.permissions.length&&<p>Aucune permission attribuée.</p>}</section><section className="org-card org-activity"><h2>Activité récente</h2>{detail.events.length?detail.events.map((e,i)=><div key={e.target+i} className="org-list-row"><CheckCircle2 size={18}/><div><strong>{eventNames[e.action]||e.action}</strong><small>{new Date(e.date).toLocaleString('fr-FR',{timeZone:'Africa/Bamako'})}</small></div></div>):<p>Aucune activité à afficher.</p>}</section></div>}
         {tab==='roles'&&<section className="org-card"><div className="org-card-title"><div><h2>Rôles et permissions</h2><p>Attribuez uniquement les droits nécessaires.</p></div>{canManage&&<button className="org-outline" onClick={()=>openRole(null)} disabled={busy}><Plus size={18}/> Nouveau</button>}</div>
