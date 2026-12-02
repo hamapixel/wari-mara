@@ -10,7 +10,7 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", "backend"]
 INSTALLED_APPS = [
     "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.staticfiles",
-    "rest_framework", "accounts", "core",
+    "rest_framework", "accounts", "core", "organizations",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

@@ -1,8 +1,9 @@
-from django.urls import path
+from django.urls import path, include
 from core.views import live, ready
 from accounts import views as auth_views, security_views
 
 urlpatterns = [
+    path("api/v1/organizations/", include("organizations.urls")),
     path("api/v1/auth/session/", auth_views.session),
     path("api/v1/auth/register/", auth_views.register),
     path("api/v1/auth/login/", auth_views.sign_in),

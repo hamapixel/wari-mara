@@ -11,6 +11,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_GET, require_POST
 
 from .identity import normalize_phone
+from organizations.access import create_foundation
 from .models import AccountProfile, User
 from .throttle import allow_attempt
 from .security import check_totp_locked, security_state, has_mfa_session
@@ -114,7 +115,8 @@ def register(request):
     try:
         with transaction.atomic():
             user.save(force_insert=True)
-            AccountProfile.objects.create(user=user, activity_name=activity, kind=kind)
+            profile = AccountProfile.objects.create(user=user, activity_name=activity, kind=kind)
+            create_foundation(user, profile)
     except IntegrityError:
         return error("Impossible de créer ce compte. Essayez de vous connecter ou contactez le support.", 409)
     # No verification, MFA bypass or subscription activation by self-registration.
