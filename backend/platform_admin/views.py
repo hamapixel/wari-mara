@@ -4,7 +4,7 @@ from functools import wraps
 from django.contrib.auth import authenticate, login, logout
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q, Value, Count
+from django.db.models import Q, Value, Count, Exists, OuterRef
 from django.db.models.functions import Concat
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
@@ -16,7 +16,7 @@ from accounts.models import User, AccountProfile
 from accounts.security import security_state
 from accounts.views import error, field, password_field, payload, rate_response
 from organizations.models import Organization
-from .models import PlatformEvent
+from .models import PlatformEvent, CustomerReview, NotificationRead, AdminPreference, PlatformSettings
 from .security import configured, allowed_user, admin_session, match_step
 
 def event(action, actor=None, target=None, reason=""):
@@ -105,7 +105,7 @@ def serialize_customer(p):
     state=getattr(u,"security",None)
     return {"id":str(u.pk),"name":u.get_full_name(),"phone":u.username,"activity":p.activity_name,
             "kind":p.kind,"verified":bool(state and state.verified_phone==u.username),
-            "mfa":bool(state and state.totp_nonce),"enabled":u.is_active,"date":p.created_at.isoformat()}
+            "review":getattr(getattr(u,"platform_review",None),"status","pending"),"mfa":bool(state and state.totp_nonce),"enabled":u.is_active,"date":p.created_at.isoformat()}
 
 def customers():
     return AccountProfile.objects.filter(user__is_staff=False,user__is_superuser=False)
@@ -136,9 +136,16 @@ def customer_list(request):
     q=request.GET.get("q","").strip()
     if len(q)>120:
         return error("Recherche trop longue.")
-    qs=customers().select_related("user","user__security").order_by("-created_at","id")
+    qs=customers().select_related("user","user__security","user__platform_review").order_by("-created_at","id")
     if q:
         qs=qs.annotate(full_name=Concat("user__first_name",Value(" "),"user__last_name")).filter(Q(full_name__icontains=q)|Q(activity_name__icontains=q)|Q(user__username__icontains=q.replace(" ","")))
+    review=request.GET.get("review","")
+    if review not in ("","pending","approved","rejected"):
+        return error("Filtre invalide.")
+    if review=="pending":
+        qs=qs.filter(Q(user__platform_review__isnull=True)|Q(user__platform_review__status="pending"))
+    elif review:
+        qs=qs.filter(user__platform_review__status=review)
     event("customers.read",request.user)
     return paginate(request,qs,serialize_customer)
 
@@ -165,7 +172,7 @@ def audit(request):
 
 @protected
 def customer_detail(request,user_id):
-    p=customers().select_related("user","user__security").filter(user_id=user_id).first()
+    p=customers().select_related("user","user__security","user__platform_review").filter(user_id=user_id).first()
     if not p:
         return error("Client introuvable.",404)
     u=p.user
@@ -174,7 +181,8 @@ def customer_detail(request,user_id):
     return JsonResponse({"customer":serialize_customer(p),"email":u.email,
         "email_verified":bool(state and u.email and state.verified_email==u.email),
         "organizations":u.memberships.filter(active=True).count(),
-        "events":[{"action":e.action,"reason":e.reason,"date":e.created_at.isoformat()} for e in PlatformEvent.objects.filter(target=u.pk,action__in=["customer.suspended","customer.reactivated"])[:10]]})
+        "review_reason":getattr(getattr(u,"platform_review",None),"reason",""),
+        "events":[{"action":e.action,"reason":e.reason,"date":e.created_at.isoformat()} for e in PlatformEvent.objects.filter(target=u.pk,action__in=["customer.suspended","customer.reactivated","review.approved","review.rejected","review.pending"])[:10]]})
 
 @protected
 def organization_detail(request,org_id):

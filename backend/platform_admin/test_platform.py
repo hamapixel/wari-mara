@@ -194,3 +194,69 @@ def test_customer_status_and_permanent_old_session_revocation(client):
     assert replay.get("/api/v1/auth/session/").json()["user"] is None
     assert PlatformEvent.objects.filter(target=uid,action="customer.suspended",reason="Contrôle").exists()
     assert client.get(BASE+f"customers/{uid}/").json()["customer"]["enabled"]
+
+
+def test_review_requires_verified_phone_and_does_not_activate_subscription(client):
+    customer=Client()
+    assert post(customer,"register",DATA).status_code==201
+    uid=customer.get("/api/v1/auth/session/").json()["user"]["id"]
+    u=provision()
+    assert login(client,u).status_code==200
+    path=BASE+f"customers/{uid}/review/"
+    def decide(status,reason="Contrôle administratif"):
+        return client.post(path,{"status":status,"reason":reason},content_type="application/json")
+    assert customer.post(path,{"status":"approved","reason":"Test"},content_type="application/json").status_code==403
+    assert decide("approved").status_code==409
+    assert decide("rejected","").status_code==400
+    assert decide("rejected").status_code==200
+    assert client.get(BASE+"customers/",{"review":"rejected"}).json()["total"]==1
+    target=User.objects.get(pk=uid)
+    AccountSecurity.objects.update_or_create(user=target,defaults={"verified_phone":target.username})
+    assert decide("approved").status_code==200
+    detail=client.get(BASE+f"customers/{uid}/").json()
+    assert detail["customer"]["review"]=="approved"
+    assert detail["review_reason"]=="Contrôle administratif"
+    assert customer.get("/api/v1/auth/session/").json()["user"]["access"]=="pending"
+    assert client.get(BASE+"organizations/").json()["items"][0]["access"]=="pending"
+    assert decide("pending").status_code==200
+    assert client.get(BASE+"customers/",{"review":"pending"}).json()["total"]==1
+    assert client.get(BASE+"customers/",{"review":"invalid"}).status_code==400
+
+def test_notifications_read_state_is_independent(client):
+    from platform_admin.models import NotificationRead
+    customer=Client()
+    assert post(customer,"register",DATA).status_code==201
+    admin=provision()
+    assert login(client,admin).status_code==200
+    assert client.get(BASE+"notifications/count/").json()["unread"]==1
+    notification=client.get(BASE+"notifications/").json()["items"][0]
+    assert notification["action"]=="customer.registered" and not notification["read"]
+    other=Client()
+    another=User.objects.create_superuser(username="+22370888888",password=PASSWORD,email="")
+    AccountSecurity.objects.create(user=another,totp_nonce="b"*64)
+    assert login(other,another).status_code==200
+    path=BASE+"notifications/"+notification["id"]+"/read/"
+    assert customer.post(path,{},content_type="application/json").status_code==403
+    assert client.post(path,{},content_type="application/json").status_code==200
+    assert client.post(path,{},content_type="application/json").status_code==200
+    assert NotificationRead.objects.filter(administrator=admin).count()==1
+    assert client.get(BASE+"notifications/count/").json()["unread"]==0
+    assert other.get(BASE+"notifications/count/").json()["unread"]==1
+    assert other.post(BASE+"notifications/read-all/",{},content_type="application/json").status_code==200
+    assert other.get(BASE+"notifications/?unread=1").json()["total"]==0
+
+def test_platform_preferences_and_public_support(client):
+    admin=provision()
+    assert login(client,admin).status_code==200
+    assert client.get(BASE+"preferences/").json()["theme"]=="system"
+    assert client.post(BASE+"preferences/theme/",{"theme":"dark"},content_type="application/json").json()["theme"]=="dark"
+    assert client.get(BASE+"preferences/").json()["theme"]=="dark"
+    assert client.post(BASE+"preferences/theme/",{"theme":"invalid"},content_type="application/json").status_code==400
+    assert client.post(BASE+"settings/",{"support_email":"bad","support_phone":""},content_type="application/json").status_code==400
+    result=client.post(BASE+"settings/",{"support_email":"support@example.com","support_phone":"70123456"},content_type="application/json")
+    assert result.status_code==200 and result.json()["support_phone"]=="+22370123456"
+    public=Client()
+    assert public.get("/api/v1/support/").json()=={"support_email":"support@example.com","support_phone":"+22370123456"}
+    assert public.get(BASE+"preferences/").status_code==403
+    assert public.post(BASE+"settings/",{"support_email":"","support_phone":""},content_type="application/json").status_code==403
+    assert PlatformEvent.objects.filter(action="settings.updated",actor=admin).exists()

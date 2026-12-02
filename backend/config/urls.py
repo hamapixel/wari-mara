@@ -2,7 +2,10 @@ from django.urls import path, include
 from core.views import live, ready
 from accounts import views as auth_views, security_views
 
+from platform_admin.final_views import public_support
+
 urlpatterns = [
+    path("api/v1/support/", public_support),
     path("api/v1/platform/", include("platform_admin.urls")),
     path("api/v1/organizations/", include("organizations.urls")),
     path("api/v1/auth/session/", auth_views.session),

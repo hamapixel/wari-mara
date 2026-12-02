@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .identity import normalize_phone
 from organizations.access import create_foundation
+from platform_admin.models import PlatformEvent
 from .models import AccountProfile, User
 from .throttle import allow_attempt
 from .security import check_totp_locked, security_state, has_mfa_session
@@ -117,6 +118,7 @@ def register(request):
             user.save(force_insert=True)
             profile = AccountProfile.objects.create(user=user, activity_name=activity, kind=kind)
             create_foundation(user, profile)
+            PlatformEvent.objects.create(action="customer.registered",target=user.pk)
     except IntegrityError:
         return error("Impossible de créer ce compte. Essayez de vous connecter ou contactez le support.", 409)
     # No verification, MFA bypass or subscription activation by self-registration.
