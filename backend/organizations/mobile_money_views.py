@@ -132,8 +132,9 @@ def update(request,data,org,member,kiosk_id,account_id):
 
 @endpoint("GET",scoped=True,founder=True,strong=True)
 def history(request,data,org,member,kiosk_id,account_id):
-    try:row=found_account(request,org,member,kiosk_id,account_id)
+    try:require_financial_access(request,org.pk,"cash.read")
     except PermissionDenied:return error("Accès refusé.",403)
+    row=MobileMoneyAccount.objects.filter(kiosk_id=kiosk_id,kiosk__organization=org,pk=account_id).first()
     if not row:return error("Compte introuvable.",404)
     p,meta=page(request,row.changes.select_related("actor"))
     return JsonResponse({**meta,"items":[{"id":c.pk,"action":c.action,"before_balance":c.before_balance,"after_balance":c.after_balance,"before_active":c.before_active,"after_active":c.after_active,"reason":c.reason,"actor":c.actor.get_full_name() or "Fondateur","date":c.created_at.isoformat()} for c in p.object_list]})

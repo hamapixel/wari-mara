@@ -170,3 +170,32 @@ def test_employee_cannot_manage_history_or_global(client):
     assert send(b,url(org,k,a["id"]+"/update/"),{"action":"disable","reason":"Test refus","version":0}).status_code==403
     assert send(client,url(org,k,a["id"]+"/update/"),{"action":"disable","reason":"SIM inutilisée","version":0}).status_code==200
     assert b.get(BASE+url(org,k)).json()["accounts"]==[]
+
+
+def test_global_isolation_and_closed_kiosk_history(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    a=add(client,org,k).json()["account"]
+    assert send(client,url(org,k,a["id"]+"/update/"),{"action":"correction","reason":"Erreur de saisie","initial_balance":90000,"version":0}).status_code==200
+    assert change(client,org,k,False).status_code==200
+    other=Client()
+    _,org2,_=ready(other,"70222222")
+    k2=create(other,org2,"Autre")
+    assert add(other,org2,k2,amount=123).status_code==201
+    g=client.get(BASE+f"{org.pk}/mobile-money/").json()
+    assert g["active_initial"]==0 and g["inactive_initial"]==90000
+    assert client.get(BASE+f"{org.pk}/mobile-money/",{"kiosk":str(k2.pk)}).json()["total"]==0
+    assert client.get(BASE+url(org,k,a["id"]+"/history/")).json()["total"]==1
+    assert other.get(BASE+url(org2,k,a["id"]+"/history/")).status_code==404
+    assert send(client,url(org,k,a["id"]+"/update/"),{"action":"enable","reason":"Test refus","version":1}).status_code==403
+
+def test_global_pagination_does_not_change_totals(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    for n in range(13):
+        assert add(client,org,k,phone=f"70{n:06d}",amount=1).status_code==201
+    g=BASE+f"{org.pk}/mobile-money/"
+    d=client.get(g,{"page":2}).json()
+    assert d["pages"]==2 and len(d["accounts"])==1 and d["total_initial"]==13
+    assert client.get(g,{"operator":"wave"}).json()["total"]==0
+    assert client.get(g,{"kiosk_reference":"K-0001"}).json()["total"]==13

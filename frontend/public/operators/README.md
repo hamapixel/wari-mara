@@ -4,3 +4,5 @@ Déposer les fichiers PNG officiels autorisés pour l'identification des opérat
 - moov-money.png — Moov Africa Mali : https://www.moov-africa.ml/particulier/mobile/Pages/MoovMoney.aspx
 - wave.png — Wave : https://www.wave.com/fr/
 Ne pas utiliser les logos d'un autre pays ou d'une autre société Wave. Les actifs graphiques appartiennent à leurs titulaires. Aucun partenariat ou agrément n'est revendiqué. En l'absence de PNG, l'interface utilise les initiales. Les images sont servies localement; ne pas intégrer de hotlink ou de traqueur.
+
+Le script optionnel `scripts/install-operator-logos.ps1` télécharge le logo Orange Mali et les icônes publiées par les développeurs des applications Moov Money Mali et Wave (Google Play), en vérifiant la signature PNG. Ces deux icônes sont des actifs d'application, pas des chartes graphiques certifiées pour une utilisation commerciale. Les sources et URLs exactes sont dans le script. Vérifier les droits et l'apparence avant publication; aucune requête à ces URLs à l'exécution de WariMara. Si la source échoue, conserver les initiales ou placer un PNG autorisé manuellement.

@@ -11,3 +11,9 @@ describe('Espace organisation premium',()=>{
  it('distingue un abonnement actif d’un accès bloqué',()=>{const active=renderToStaticMarkup(createElement(SubscriptionNotice,nav));expect(active).toContain('org-subscription-notice good');expect(active).toContain('Abonnement actif');expect(active).not.toContain('restent bloquées');const expired=renderToStaticMarkup(createElement(SubscriptionNotice,{...nav,org:{...org,access:'expired'}}));expect(expired).toContain('org-subscription-notice danger');expect(expired).toContain('restent bloquées')})
  it('utilise le total paginé réel et ne fabrique pas de statistique kiosque',()=>{const detail:Detail={organization:org,roles:[],members:[],member_page:{total:27,page:1,pages:3,page_size:10},invitations:[],events:[]};const html=renderToStaticMarkup(createElement(OrganizationOverview,{...nav,detail,catalog:{'kiosks.read':'Kiosques','team.read':'Équipe'},verified:true,canReadTeam:true,revision:0,eventNames:{}}));expect(html).toContain('27');expect(html).toContain('Kiosques actifs');expect(html).toContain('—');expect(html).toContain('Voir les 2 permissions')})
 })
+
+it('réserve la vue globale des comptes au fondateur disposant du droit de lecture',()=>{
+ const allowed={...org,permissions:[...org.permissions,'cash.read']}
+ expect(renderToStaticMarkup(createElement(OrganizationNavigation,{...nav,org:allowed,tab:'wallets'}))).toContain('Comptes')
+ expect(renderToStaticMarkup(createElement(OrganizationNavigation,{...nav,org:{...allowed,founder:false},tab:'overview'}))).not.toContain('Comptes')
+})
