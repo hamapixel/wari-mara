@@ -4,7 +4,7 @@ from django.http import JsonResponse
 from accounts.views import error,field
 from .views import endpoint,record
 from .access import is_founder,permissions,verified
-from .models import Kiosk,KioskAssignment,Membership
+from .models import Kiosk,KioskAssignment,Membership,OrganizationEvent
 from subscriptions.service import access_data,capacity_available,entitlement,limits
 
 def visible(org,member):
@@ -114,5 +114,5 @@ def assign(request,data,org,member,kiosk_id,member_id):
         _,changed=KioskAssignment.objects.get_or_create(kiosk=k,member=m)
     else:
         changed,_=KioskAssignment.objects.filter(kiosk=k,member=m).delete()
-    if changed:record(org,request.user,"kiosk.assigned" if assigned else "kiosk.unassigned",k.pk)
+    if changed:OrganizationEvent.objects.create(organization=org,actor=request.user,action="kiosk.assigned" if assigned else "kiosk.unassigned",target=m.pk,kiosk_context=k.pk)
     return JsonResponse({"ok":True,"assigned":assigned})

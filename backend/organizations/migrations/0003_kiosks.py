@@ -5,6 +5,7 @@ from django.db import migrations,models
 class Migration(migrations.Migration):
     dependencies=[("organizations","0002_existing_accounts")]
     operations=[
+        migrations.AddField(model_name="organizationevent",name="kiosk_context",field=models.UUIDField(blank=True,null=True)),
         migrations.CreateModel(name="Kiosk",fields=[
             ("id",models.UUIDField(default=uuid.uuid4,editable=False,primary_key=True,serialize=False)),
             ("number",models.PositiveIntegerField(editable=False)),("name",models.CharField(max_length=120)),
