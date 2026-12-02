@@ -16,3 +16,5 @@ describe('Gestion multi-comptes',()=>{
  it('conserve les totaux entiers au-delà de la précision Number',()=>{expect(formatTotal('9007199254740993').replace(/\s/g,'')).toBe('9007199254740993FCFA')})
  it('utilise uniquement des fichiers de logos locaux',()=>{const html=renderToStaticMarkup(createElement(OperatorLogo,{operator:'wave'}));expect(html).toContain('/operators/wave.png');expect(html).not.toContain('https://')})
 })
+
+it.each([['orange','orange-money.png'],['moov','moov-money.png'],['wave','wave.png']] as const)('charge le fichier local de %s', (operator,file)=>{const html=renderToStaticMarkup(createElement(OperatorLogo,{operator}));expect(html).toContain('/operators/'+file);expect(html).not.toContain('https://')})
