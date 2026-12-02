@@ -1,0 +1,15 @@
+import { fetchSession } from './auth'
+export type Organization = {id:string;name:string;kind:'independent'|'owner';founder:boolean;permissions:string[];access:'pending'}
+export type Role = {id:string;name:string;permissions:string[]}
+export type Member = {id:string;name:string;phone:string|null;role_id:string|null;founder:boolean;active:boolean}
+export type Invitation = {id:string;phone:string;role_id:string;expires_at:string;consumed:boolean}
+export type Overview = {organizations:Organization[];catalog:Record<string,string>;strong:boolean;verified:boolean}
+export type Detail = {organization:Organization;roles:Role[];members:Member[];invitations:Invitation[];events:{action:string;target:string;date:string}[]}
+export async function orgRequest<T>(path='', data?:Record<string,unknown>, signal?:AbortSignal):Promise<T> {
+  const headers:Record<string,string>={}
+  if(data!==undefined){headers['Content-Type']='application/json';headers['X-CSRFToken']=(await fetchSession()).csrf_token}
+  const r=await fetch('/api/v1/organizations/'+path,{method:data===undefined?'GET':'POST',headers,credentials:'same-origin',cache:'no-store',signal,body:data===undefined?undefined:JSON.stringify(data)})
+  const result=await r.json().catch(()=>null)
+  if(!r.ok||!result)throw new Error(typeof result?.message==='string'?result.message:'Service indisponible. Réessayez.')
+  return result as T
+}

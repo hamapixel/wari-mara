@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ArrowLeftRight, Banknote, CheckCircle2, Clock3, 
 import { App } from './App'
 import { AuthError, fetchSession, normalizePhone, submitAuth } from './auth'
 import { SecurityPanel, RecoveryPanel } from './SecurityPanel'
+import { OrganizationPanel } from './OrganizationPanel'
 import type { Account } from './auth'
 
 type Screen = 'welcome' | 'login' | 'register' | 'help'
@@ -21,6 +22,7 @@ export function AuthGate() {
   const [retry,setRetry] = useState(0)
   const [demo,setDemo] = useState(false)
   const [securityOpen,setSecurityOpen] = useState(false)
+  const [organizationOpen,setOrganizationOpen] = useState(false)
   const [needMfa,setNeedMfa] = useState(false)
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
@@ -67,13 +69,14 @@ export function AuthGate() {
   async function signOut() {
     if(submitting.current) return
     setBusy(true);setError('');submitting.current=true
-    try {await submitAuth('logout');setAccount(null);setDemo(false);setSecurityOpen(false);navigate('login');setMessage('Vous êtes déconnecté.')}
+    try {await submitAuth('logout');setAccount(null);setDemo(false);setSecurityOpen(false);setOrganizationOpen(false);navigate('login');setMessage('Vous êtes déconnecté.')}
     catch(e){setError(e instanceof Error?e.message:'Déconnexion impossible. Réessayez.')}
     finally{setBusy(false);submitting.current=false}
   }
   if(loading) return <div className="boot-screen" role="status"><img src="/warimara.svg" width="88" height="88" alt=""/><p className="boot-name">Wari<span>Mara</span></p><p className="boot-tagline">Votre argent, bien géré.</p><div className="boot-status"><span className="boot-spinner" aria-hidden="true"/>Chargement de votre espace…</div></div>
   if(startupError) return <Layout><div className="auth-state-icon warn"><CircleAlert size={27}/></div><h1>Connexion indisponible</h1><p className="auth-intro">Vérifiez votre connexion, puis réessayez. Aucun compte local n'est ouvert automatiquement.</p><button className="auth-primary" onClick={()=>setRetry(v=>v+1)}>Réessayer <ArrowRight size={19}/></button></Layout>
   if(account && demo) return <App onExitDemo={()=>setDemo(false)}/>
+  if(account && organizationOpen) return <OrganizationPanel onBack={()=>setOrganizationOpen(false)} onSecurity={()=>{setOrganizationOpen(false);setSecurityOpen(true)}}/>
   if(account && securityOpen) return <Layout variant="pending"><SecurityPanel account={account} onUpdate={setAccount} onBack={()=>setSecurityOpen(false)}/></Layout>
   if(account) return <Layout variant="pending">
     {message&&<div className="auth-feedback success" role="status"><CheckCircle2 size={20}/><span>{message}</span></div>}
@@ -82,6 +85,7 @@ export function AuthGate() {
     <p className="auth-kicker">Bonjour, {account.first_name}</p><h1>Activation en attente</h1><p className="auth-intro">Votre compte est créé. L'accès professionnel nécessite une vérification et l'activation de votre abonnement.</p>
     <div className="auth-account-summary"><div><span>Votre activité</span><strong>{account.activity_name}</strong></div><div><span>Type de compte</span><strong>{account.kind==='owner'?'Propriétaire':'Agent indépendant'}</strong></div><div><span>Téléphone déclaré</span><strong>{account.phone}</strong></div><div><span>Statut</span><strong className="auth-pending-label">{account.phone_verified?'Téléphone vérifié':'Non vérifié'}</strong></div></div>
     <div className="auth-note"><Banknote size={22}/><div><strong>Paiement en espèces uniquement</strong><p>Les abonnements seront activés manuellement après encaissement. Ce service est en cours de développement.</p></div></div>
+    <button className="auth-secondary" onClick={()=>setOrganizationOpen(true)} disabled={busy}><Store size={18}/> Mon organisation</button>
     <button className="auth-secondary" onClick={()=>setSecurityOpen(true)} disabled={busy}><ShieldCheck size={18}/> Sécurité de mon compte</button>
     <button className="auth-primary" onClick={()=>setDemo(true)} disabled={busy}>Découvrir la démo <ArrowRight size={19}/></button>
     <button className="auth-secondary" onClick={signOut} disabled={busy}><LogOut size={18}/> {busy?'Déconnexion…':'Se déconnecter'}</button>

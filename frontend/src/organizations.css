@@ -1,0 +1,51 @@
+.org-page{min-height:100dvh;background:#f3f8f5;color:#102c43;font-family:"DM Sans Variable",system-ui,sans-serif}
+.org-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:11px;padding:12px 18px;color:white;background:#064e3b;min-height:66px}
+.org-header button{width:42px;height:42px;display:grid;place-items:center;border:0;background:#ffffff12;color:white;border-radius:12px}
+.org-header strong{font-weight:600;font-size:21px;line-height:1.1}
+.org-header strong span{color:#ffc328}
+.org-header small{font-size:11px;color:#d5f4e7}
+.org-header .org-refresh{margin-left:auto}
+.org-page .org-main{max-width:1100px;margin:0 auto;padding:22px 16px 40px;display:grid;gap:16px}
+.org-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.org-eyebrow{font-size:12px;color:#087e5c;font-weight:550}
+.org-intro h1{font-size:clamp(25px,5vw,35px);font-weight:600;letter-spacing:-.6px;margin:4px 0}
+.org-intro p,.org-card p,.org-notice p{color:#526678;font-size:14px;line-height:1.55}
+.org-outline,.org-icon,.org-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #c8ded4;border-radius:12px;background:#fff;color:#08684e;font-size:13px;font-weight:550;min-height:44px;padding:9px 13px;text-align:center}
+.org-link{border:0;background:transparent;padding:8px 4px;flex-shrink:0}
+.org-icon{padding:8px}
+.org-page button:disabled{opacity:.55;cursor:not-allowed}
+.org-select-label{display:grid;gap:6px;font-size:13px;font-weight:500}
+.org-page select,.org-token{width:100%;min-width:0;min-height:46px;padding:10px 12px;background:white;border:1px solid #d4e0da;border-radius:12px;color:#102c43;font-size:15px}
+.org-hero{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:23px;border-radius:22px;background:linear-gradient(125deg,#064e3b,#0c8c67);color:white;box-shadow:0 12px 25px #064e3b19}
+.org-hero>div{min-width:0}
+.org-hero h2{font-size:clamp(23px,5vw,33px);font-weight:600;margin:6px 0;overflow-wrap:anywhere}
+.org-hero p,.org-hero span{font-size:13px;color:#d5f4e7}
+.org-hero svg{color:#ffc328;flex-shrink:0}
+.org-notice{display:flex;align-items:flex-start;gap:10px;padding:14px;border:1px solid #f2dfb7;border-radius:15px;background:#fff6e6}
+.org-notice svg{flex-shrink:0;color:#a05a00}
+.org-notice strong{font-weight:550;font-size:14px}
+.org-notice.security{background:#e7f6ee;border-color:#cce6d9}
+.org-notice.security svg{color:#087e5c}
+.org-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:#e4eee9;padding:5px;border-radius:15px}
+.org-tabs button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:45px;border:0;border-radius:11px;background:transparent;color:#526678;font-weight:500;font-size:14px}
+.org-tabs button[aria-current]{background:white;color:#064e3b;box-shadow:0 2px 8px #064e3b10}
+.org-card{min-width:0;border:1px solid #dce8e2;background:#fff;border-radius:20px;padding:19px;box-shadow:0 5px 18px #064e3b08;display:grid;gap:12px}
+.org-card h2{font-size:18px;font-weight:600;letter-spacing:-.3px}
+.org-card-title,.org-role{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.org-card-title>div,.org-role>div{min-width:0;flex:1}
+.org-role{border:1px solid #e1e9e5;border-radius:14px;padding:13px;align-items:flex-start}
+.org-role strong,.org-list-row strong{font-weight:550;font-size:15px;overflow-wrap:anywhere}
+.org-role small,.org-list-row small{color:#526678;font-size:12px;margin-top:3px}
+.org-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.org-chips span{background:#e7f6ee;color:#075a42;padding:5px 9px;border-radius:8px;font-size:12px;overflow-wrap:anywhere}
+.org-grid{display:grid;gap:14px}
+.org-list-row{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid #e1e9e5}
+.org-list-row svg{color:#087e5c;flex-shrink:0}
+.org-edit{display:grid;gap:12px;padding:15px;border:1px solid #cee4d9;border-radius:15px;background:#f7fbf9}
+.org-permissions{display:grid;gap:7px}
+.org-permissions label{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px;border:1px solid #dce8e2;background:white;border-radius:10px;font-size:13px}
+.org-permissions input[type=checkbox]{appearance:auto;width:19px;height:19px;flex-shrink:0;padding:0;margin:0;accent-color:#087e5c}
+.org-token{font-family:monospace}
+.org-subtitle{margin-top:10px}
+@media(min-width:768px){.org-page .org-main{padding:30px 28px 50px}.org-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.org-permissions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){.org-page .org-main{padding:15px 10px 30px}.org-card{padding:14px}.org-hero{padding:17px}.org-tabs button{font-size:12px;gap:4px}.org-header{padding:10px}}
