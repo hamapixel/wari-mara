@@ -17,6 +17,7 @@ from accounts.security import security_state
 from accounts.views import error, field, password_field, payload, rate_response
 from organizations.models import Organization
 from .models import PlatformEvent, CustomerReview, NotificationRead, AdminPreference, PlatformSettings
+from subscriptions.service import access_data
 from .security import configured, allowed_user, admin_session, match_step
 
 def event(action, actor=None, target=None, reason=""):
@@ -160,7 +161,7 @@ def organization_list(request):
     event("organizations.read",request.user)
     return paginate(request,qs,lambda o:{"id":str(o.pk),"name":o.name,"kind":o.kind,
                     "founder":o.founder.get_full_name(),"members":o.member_count,
-                    "access":"pending","date":o.created_at.isoformat()})
+                    **access_data(o),"date":o.created_at.isoformat()})
 
 @protected
 def audit(request):
@@ -194,7 +195,7 @@ def organization_detail(request,org_id):
     return JsonResponse({"id":str(o.pk),"name":o.name,"kind":o.kind,"founder":o.founder.get_full_name(),
         "phone":o.founder.username,"verified":bool(state and state.verified_phone==o.founder.username),
         "founder_enabled":o.founder.is_active,"members":o.memberships.filter(active=True).count(),
-        "roles":o.roles.count(),"access":"pending","date":o.created_at.isoformat()})
+        "roles":o.roles.count(),**access_data(o),"date":o.created_at.isoformat()})
 
 @never_cache
 @csrf_protect
