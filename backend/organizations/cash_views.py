@@ -61,6 +61,7 @@ def serialize(row,request,member):
             "approved_by":name(row.approved_by),"approved_at":row.approved_at.isoformat() if row.approved_at else None,
             "approval_note":row.approval_note,"status":status,"version":row.version,
             "stale":not closed and row.business_date!=business_day(),
+            "can_operate":not closed and row.kiosk.active and operator and row.business_date==business_day() and bool({"deposit.create","withdrawal.create","commission.create","transaction.reverse"} & rights),
             "can_move":not closed and row.kiosk.active and operator and row.business_date==business_day() and "cash.move" in rights,
             "can_close":not closed and row.kiosk.active and operator and "cash.close" in rights,
             "can_approve":status=="pending" and row.kiosk.active and request.user.pk not in (row.opened_by_id,row.closed_by_id) and "reconciliation.approve" in rights,
