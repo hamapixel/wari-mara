@@ -49,3 +49,19 @@
 .org-subtitle{margin-top:10px}
 @media(min-width:768px){.org-page .org-main{padding:30px 28px 50px}.org-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.org-permissions{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){.org-page .org-main{padding:15px 10px 30px}.org-card{padding:14px}.org-hero{padding:17px}.org-tabs button{font-size:12px;gap:4px}.org-header{padding:10px}}
+
+/* P03 finishing: compact notices, top-aligned cards, searchable directories. */
+.org-card{align-content:start}
+.org-activity .org-list-row{align-self:start;min-height:52px}
+.org-notice>div{min-width:0}
+.org-search{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 11px;border:1px solid #d4e0da;border-radius:13px;background:#f7fbf9;color:#526678}
+.org-search>svg{flex-shrink:0;color:#087e5c}
+.org-search input{width:100%;min-width:0;flex:1;border:0;outline:0;background:transparent;color:#102c43;font:inherit;font-size:16px;min-height:44px}
+.org-search:focus-within{outline:2px solid #07966c;outline-offset:1px}
+.org-search input::-webkit-search-cancel-button{display:none}
+.org-search button,.org-pagination button{display:grid;place-items:center;width:40px;height:40px;flex-shrink:0;border:1px solid #d4e0da;border-radius:10px;background:white;color:#087e5c}
+.org-search button{border:0;background:transparent}
+.org-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:5px;color:#526678;font-size:12px}
+.org-pagination nav{display:flex;align-items:center;gap:8px}
+.org-pagination nav span{white-space:nowrap}
+@media(max-width:540px){.org-notice{padding:11px;gap:9px}.org-notice p{font-size:13px;line-height:1.45}.org-pagination{justify-content:center}.org-pagination>span{width:100%;text-align:center}.org-search input{font-size:16px}}

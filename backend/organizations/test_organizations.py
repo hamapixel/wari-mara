@@ -146,3 +146,54 @@ def test_csrf_and_financial_barrier():
     assert send(client,"accept/",{"token":"fake"}).status_code==403
     with pytest.raises(PermissionDenied):
         require_financial_access(None,None,"deposit.create")
+
+
+def test_member_directory_paginates_and_searches_beyond_old_limit(client):
+    owner,org=make(client)
+    secure(client,owner)
+    role=create_role(client,org)
+    users=[User(username=f"+22372{i:06d}",first_name="Agent",last_name=f"Equipe {i:03d}") for i in range(205)]
+    User.objects.bulk_create(users)
+    Membership.objects.bulk_create([Membership(organization=org,user=u,role=role) for u in users])
+    url=BASE+f"{org.pk}/members/"
+    result=client.get(url).json()
+    assert result["total"]==206 and result["pages"]==21
+    assert len(result["members"])==10
+    last=client.get(url,{"page":21}).json()
+    assert len(last["members"])==6
+    assert not {m["id"] for m in result["members"]} & {m["id"] for m in last["members"]}
+    assert client.get(url,{"page":999}).json()["page"]==21
+    found=client.get(url,{"q":"Equipe 204"}).json()
+    assert found["total"]==1 and found["members"][0]["name"]=="Agent Equipe 204"
+    assert client.get(url,{"q":"+223 72000204"}).json()["total"]==1
+    assert client.get(url,{"q":"Caissier"}).json()["total"]==205
+    assert client.get(url,{"q":"introuvable"}).json()["members"]==[]
+    assert client.get(url,{"page":0}).status_code==400
+    assert client.get(url,{"q":"x"*121}).status_code==400
+
+def test_directory_scope_and_private_phone_search(client):
+    owner,org=make(client)
+    secure(client,owner)
+    role=create_role(client,org)
+    employee_client=Client()
+    employee,other_org=make(employee_client,"70111111")
+    secure(employee_client,employee)
+    inv=invite(client,org,role,"70111111")
+    assert send(employee_client,"accept/",{"token":inv["token"]}).status_code==200
+    url=BASE+f"{org.pk}/members/"
+    rows=employee_client.get(url).json()["members"]
+    assert len(rows)==2 and all(m["phone"] is None for m in rows)
+    assert employee_client.get(url,{"q":owner.username}).json()["total"]==0
+    assert client.get(BASE+f"{other_org.pk}/members/").status_code==404
+    role.permissions=[]
+    role.save(update_fields=["permissions"])
+    assert employee_client.get(url).status_code==403
+
+def test_directory_requires_verified_mfa_session(client):
+    user,org=make(client)
+    url=BASE+f"{org.pk}/members/"
+    assert client.get(url).status_code==403
+    secure(client,user,mfa=False)
+    assert client.get(url).status_code==403
+    secure(client,user)
+    assert client.get(url).status_code==200

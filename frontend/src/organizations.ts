@@ -13,3 +13,5 @@ export async function orgRequest<T>(path='', data?:Record<string,unknown>, signa
   if(!r.ok||!result)throw new Error(typeof result?.message==='string'?result.message:'Service indisponible. Réessayez.')
   return result as T
 }
+
+export type MemberPage = {members:Member[];page:number;pages:number;total:number;page_size:number}

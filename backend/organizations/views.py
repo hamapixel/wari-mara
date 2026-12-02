@@ -4,6 +4,9 @@ from datetime import timedelta
 from functools import wraps
 from uuid import UUID
 from django.db import IntegrityError, transaction
+from django.db.models import Q, Value
+from django.db.models.functions import Concat
+from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -92,16 +95,45 @@ def index(request,data):
     members = Membership.objects.select_related("organization","role").filter(user=request.user,active=True).order_by("organization__name","id")
     return JsonResponse({"organizations":[org_data(m) for m in members],"catalog":CATALOG,"strong":privileged(request),"verified":verified(request)})
 
+def serialize_member(m, viewer):
+    return {"id":str(m.pk),"name":f"{m.user.first_name} {m.user.last_name}".strip(),
+            "phone":m.user.username if is_founder(viewer) else None,
+            "role_id":str(m.role_id) if m.role_id and m.role.organization_id == m.organization_id else None,
+            "founder":is_founder(m),"active":m.active}
+
+def member_page(request, org, viewer):
+    query = request.GET.get("q", "").strip()
+    if len(query) > 120:
+        raise ValueError("Recherche trop longue.")
+    raw_page = request.GET.get("page", "1")
+    if not raw_page.isascii() or not raw_page.isdigit() or len(raw_page) > 8 or int(raw_page) < 1:
+        raise ValueError("Page invalide.")
+    qs = Membership.objects.select_related("user","organization","role").filter(organization=org).order_by("created_at","id")
+    if query:
+        qs = qs.annotate(full_name=Concat("user__first_name",Value(" "),"user__last_name"))
+        match = Q(full_name__icontains=query) | Q(role__organization=org,role__name__icontains=query)
+        if is_founder(viewer):
+            # A non-founder cannot infer hidden phone numbers through search.
+            digits = query.replace(" ","").replace("-","").replace(".","")
+            match |= Q(user__username__icontains=digits or query)
+        qs = qs.filter(match)
+    paginator = Paginator(qs,10)
+    page = paginator.get_page(int(raw_page))
+    return {"members":[serialize_member(m,viewer) for m in page.object_list],
+            "page":page.number,"pages":paginator.num_pages,"total":paginator.count,"page_size":10}
+
+@endpoint("GET",scoped=True,permission="team.read",strong=True)
+def list_members(request,data,org,member):
+    return JsonResponse(member_page(request,org,member))
+
 @endpoint("GET",scoped=True)
 def detail(request,data,org,member):
     result = {"organization":org_data(member),"roles":[],"members":[],"invitations":[],"events":[]}
     if privileged(request) and "team.read" in permissions(member):
-        result["members"] = [
-            {"id":str(m.pk),"name":f"{m.user.first_name} {m.user.last_name}".strip(),"phone":m.user.username if is_founder(member) else None,
-             "role_id":str(m.role_id) if m.role_id and m.role.organization_id == org.pk else None,
-             "founder":is_founder(m),"active":m.active}
-            for m in Membership.objects.select_related("user","organization","role").filter(organization=org).order_by("created_at")[:200]]
-        result["roles"] = [role_data(r) for r in Role.objects.filter(organization=org).order_by("name")[:200]]
+        first_page = member_page(request,org,member)
+        result["members"] = first_page["members"]
+        result["member_page"] = {key:value for key,value in first_page.items() if key != "members"}
+        result["roles"] = [role_data(r) for r in Role.objects.filter(organization=org).order_by("name","id")]
     if privileged(request) and is_founder(member):
         result["invitations"] = [invitation_data(i) for i in Invitation.objects.filter(organization=org,consumed=False,expires_at__gt=timezone.now()).order_by("-created_at")[:100]]
         result["events"] = [{"action":e.action,"target":str(e.target),"date":e.created_at.isoformat()} for e in OrganizationEvent.objects.filter(organization=org).order_by("-created_at")[:20]]
