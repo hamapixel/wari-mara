@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, ArrowLeftRight, Banknote, CheckCircle2, Clock3, Eye, EyeOff, Info, LoaderCircle, LockKeyhole, LogOut, ShieldCheck, Store, UserRound, Wallet, CircleAlert } from 'lucide-react'
 import { App } from './App'
-import { AuthError, fetchSession, normalizePhone, submitAuth } from './auth'
+import { AuthError, fetchSession, normalizePhone, submitAuth, opensProfessionalSpace, completedFounderSecurity } from './auth'
 import { SecurityPanel, RecoveryPanel } from './SecurityPanel'
 import { OrganizationPanel } from './OrganizationPanel'
 import { EmployeePassword } from './ManagedEmployee'
@@ -37,7 +37,7 @@ export function AuthGate() {
     const controller = new AbortController()
     setLoading(true); setStartupError(false)
     fetchSession(controller.signal).then(session=>{
-      if (!controller.signal.aborted) {setAccount(session.user);if(session.user?.kind==='employee')setOrganizationOpen(true);setLoading(false)}
+      if (!controller.signal.aborted) {setAccount(session.user);setOrganizationOpen(opensProfessionalSpace(session.user));setSecurityOpen(false);setLoading(false)}
     }).catch(()=>{if(!controller.signal.aborted){setStartupError(true);setLoading(false)}})
     return ()=>controller.abort()
   },[retry])
@@ -65,10 +65,15 @@ export function AuthGate() {
       }
       const result=await submitAuth(screen==='register'?'register':'login',data)
       if(!result.user) throw new Error('Impossible de restaurer votre compte.')
-      setAccount(result.user);if(result.user.kind==='employee')setOrganizationOpen(true);setMessage(screen==='register'?'Compte créé avec succès.':'Connexion réussie.')
+      setAccount(result.user);setOrganizationOpen(opensProfessionalSpace(result.user));setSecurityOpen(false);setMessage(screen==='register'?'Compte créé avec succès.':'Connexion réussie.')
       setShowPassword(false)
     } catch(e) {if(e instanceof AuthError && e.code==='mfa_required') setNeedMfa(true);setError(e instanceof Error ? e.message : 'Une erreur est survenue.')}
     finally{setBusy(false);submitting.current=false}
+  }
+  function updateSecurity(next:Account) {
+    const completed=completedFounderSecurity(account,next)
+    setAccount(next)
+    if(completed){setSecurityOpen(false);setDemo(false);setOrganizationOpen(true);setError('');setMessage('')}
   }
   async function signOut() {
     if(submitting.current) return
@@ -84,17 +89,17 @@ export function AuthGate() {
   if(account?.kind==='employee')return <Layout variant="pending"><div className="auth-state-icon"><UserRound size={28}/></div><h1>Mon espace employé</h1>{error&&<p role="alert" className="auth-feedback error">{error}</p>}<p className="auth-intro">{account.activity_name} · {account.first_name} {account.last_name}</p><button className="auth-primary" onClick={()=>setOrganizationOpen(true)}>Ouvrir mon espace de travail</button><EmployeePassword onUpdate={setAccount} onLogout={signOut} personal/></Layout>
   if(account && demo) return <App onExitDemo={()=>setDemo(false)}/>
   if(account && organizationOpen) return <OrganizationPanel onLogout={signOut} onBack={()=>setOrganizationOpen(false)} onSecurity={()=>{setOrganizationOpen(false);setSecurityOpen(true)}}/>
-  if(account && securityOpen) return <Layout variant="pending"><SecurityPanel account={account} onUpdate={setAccount} onBack={()=>setSecurityOpen(false)}/></Layout>
+  if(account && securityOpen) return <Layout variant="pending"><SecurityPanel account={account} onUpdate={updateSecurity} onBack={()=>{setSecurityOpen(false);setOrganizationOpen(opensProfessionalSpace(account))}}/></Layout>
   if(account) return <Layout variant="pending">
     {message&&<div className="auth-feedback success" role="status"><CheckCircle2 size={20}/><span>{message}</span></div>}
     {error&&<div className="auth-feedback error" role="alert"><CircleAlert size={20}/><span>{error}</span></div>}
-    <div className="auth-state-icon warn"><Clock3 size={28}/></div>
+    <div className={opensProfessionalSpace(account)?"auth-state-icon":"auth-state-icon warn"}>{opensProfessionalSpace(account)?<ShieldCheck size={28}/>:<Clock3 size={28}/>}</div>
     <p className="auth-kicker">Bonjour, {account.first_name}</p><h1>Votre espace WariMara</h1><p className="auth-intro">Retrouvez votre organisation, votre abonnement et la sécurité de votre compte.</p>
-    <div className="auth-account-summary"><div><span>Votre activité</span><strong>{account.activity_name}</strong></div><div><span>Type de compte</span><strong>{account.kind==='owner'?'Propriétaire':'Agent indépendant'}</strong></div><div><span>Téléphone déclaré</span><strong>{account.phone}</strong></div><div><span>Statut</span><strong className="auth-pending-label">{account.phone_verified?'Téléphone vérifié':'Non vérifié'}</strong></div></div>
+    <div className="auth-account-summary"><div><span>Votre activité</span><strong>{account.activity_name}</strong></div><div><span>Type de compte</span><strong>{account.kind==='owner'?'Propriétaire':'Agent indépendant'}</strong></div><div><span>Téléphone déclaré</span><strong>{account.phone}</strong></div><div><span>Statut</span><strong className={opensProfessionalSpace(account)?undefined:"auth-pending-label"}>{opensProfessionalSpace(account)?'Compte sécurisé':account.phone_verified?'Téléphone vérifié':'Non vérifié'}</strong></div></div>
     <div className="auth-note"><Banknote size={22}/><div><strong>Paiement en espèces uniquement</strong><p>Les abonnements sont activés manuellement après encaissement. Consultez votre organisation pour connaître votre statut.</p></div></div>
-    <button className="auth-secondary" onClick={()=>setOrganizationOpen(true)} disabled={busy}><Store size={18}/> Mon organisation</button>
+    <button className={opensProfessionalSpace(account)?"auth-primary":"auth-secondary"} onClick={()=>setOrganizationOpen(true)} disabled={busy}><Store size={18}/> Mon organisation</button>
     <button className="auth-secondary" onClick={()=>setSecurityOpen(true)} disabled={busy}><ShieldCheck size={18}/> Sécurité de mon compte</button>
-    <button className="auth-primary" onClick={()=>setDemo(true)} disabled={busy}>Découvrir la démo <ArrowRight size={19}/></button>
+    {!opensProfessionalSpace(account)&&<button className="auth-primary" onClick={()=>setDemo(true)} disabled={busy}>Découvrir la démo <ArrowRight size={19}/></button>}
     <button className="auth-secondary" onClick={signOut} disabled={busy}><LogOut size={18}/> {busy?'Déconnexion…':'Se déconnecter'}</button>
   </Layout>
   if(screen==='welcome') return <Layout variant="welcome"><p className="auth-kicker">Bienvenue sur WariMara</p><h1>Gérez votre argent avec sérénité.</h1><p className="auth-intro">Un espace simple pour suivre votre activité Mobile Money, que vous travailliez seul ou avec plusieurs kiosques.</p><div className="auth-network"><span className="network-om">Orange Money</span><span className="network-moov">Moov Money</span><span className="network-wave">Wave</span></div><button className="auth-primary" onClick={()=>navigate('register')}>Créer mon compte <ArrowRight size={19}/></button><button className="auth-secondary" onClick={()=>navigate('login')}>J'ai déjà un compte</button><p className="auth-caption"><ShieldCheck size={16}/> WariMara ne demande jamais vos codes PIN Mobile Money.</p></Layout>

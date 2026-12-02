@@ -30,3 +30,13 @@ export async function submitAuth(action: 'register' | 'login' | 'logout' | 'emai
     body: JSON.stringify(data)
   }))
 }
+
+// Navigation only: the server validates MFA and professional permissions independently.
+export function opensProfessionalSpace(account:Account|null):boolean {
+  if(!account)return false
+  if(account.kind==='employee')return account.must_change_password===false
+  return (account.kind==='owner'||account.kind==='independent')&&account.phone_verified===true&&account.mfa_enabled===true
+}
+export function completedFounderSecurity(previous:Account|null,next:Account):boolean {
+  return previous!==null&&previous.id===next.id&&next.kind!=='employee'&&!opensProfessionalSpace(previous)&&opensProfessionalSpace(next)
+}
