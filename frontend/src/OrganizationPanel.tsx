@@ -9,6 +9,7 @@ import type { Credentials } from './ManagedEmployee'
 import './organizations.css'
 import { ClientBilling } from './ClientBilling'
 import { KioskPanel } from './KioskPanel'
+import { MobileMoneyPanel } from './MobileMoneyPanel'
 import { OrganizationOverview, OrganizationHero, SubscriptionNotice, OrganizationNavigation } from './OrganizationOverview'
 import type { OrgTab } from './OrganizationOverview'
 import { EmployeeProfile, EmployeeCard, PermissionPicker } from './EmployeeProfile'
@@ -17,7 +18,7 @@ import { WorkspaceHeader, WorkspaceProfile, OrganizationChooser } from './Worksp
 import type { Account } from './auth'
 
 type Tab=OrgTab
-const eventNames:Record<string,string>={'role.created':'Rôle créé','role.updated':'Rôle modifié','member.updated':'Employé modifié','employee.created':'Employé créé','employee.password_reset':'Mot de passe employé réinitialisé','invitation.created':'Invitation créée','invitation.cancelled':'Invitation annulée','invitation.accepted':'Invitation acceptée','kiosk.created':'Kiosque créé','kiosk.updated':'Kiosque modifié','kiosk.assigned':'Employé affecté','kiosk.unassigned':'Affectation retirée'}
+const eventNames:Record<string,string>={'role.created':'Rôle créé','role.updated':'Rôle modifié','member.updated':'Employé modifié','employee.created':'Employé créé','employee.password_reset':'Mot de passe employé réinitialisé','invitation.created':'Invitation créée','invitation.cancelled':'Invitation annulée','invitation.accepted':'Invitation acceptée','kiosk.created':'Kiosque créé','kiosk.updated':'Kiosque modifié','kiosk.assigned':'Employé affecté','kiosk.unassigned':'Affectation retirée','mobile_account.created':'Compte électronique créé','mobile_account.correction':'Solde initial corrigé','mobile_account.disable':'Compte électronique désactivé','mobile_account.enable':'Compte électronique réactivé'}
 
 export function OrganizationPanel({account,onAccountUpdate,onSecurity,onLogout,managed=false}:{account:Account;onAccountUpdate:(a:Account)=>void;onSecurity:()=>void;onLogout:()=>void;managed?:boolean}){
   const [overview,setOverview]=useState<Overview|null>(null)
@@ -90,6 +91,7 @@ export function OrganizationPanel({account,onAccountUpdate,onSecurity,onLogout,m
         {org.founder&&!canManage&&<div className="org-notice security"><ShieldCheck size={20}/><div><strong>Sécurisez votre compte</strong><p>Vérification téléphonique et double authentification obligatoires pour administrer les rôles et employés.</p><button className="org-link" onClick={onSecurity}>Configurer la sécurité</button></div></div>}
         <OrganizationNavigation org={org} tab={tab} onNavigate={go} disabled={busy}/>
         {tab==='kiosks'&&org.permissions.includes('kiosks.read')&&<KioskPanel key={org.id} org={org} canManage={canManage} verified={Boolean(overview?.verified||managed)} onSecurity={onSecurity} revision={revision}/>}
+        {tab==='wallets'&&org.founder&&org.permissions.includes('cash.read')&&['active','trial'].includes(org.access)&&<MobileMoneyPanel key={org.id} orgId={org.id} canManage={canManage} revision={revision}/>}
         {tab==='billing'&&org.founder&&<ClientBilling key={org.id} orgId={org.id}/>}
         {tab==='overview'&&<OrganizationOverview key={org.id} org={org} detail={detail} catalog={overview?.catalog||{}} verified={Boolean(overview?.verified||managed)} canReadTeam={canReadTeam} revision={revision} eventNames={eventNames} onNavigate={go} disabled={busy}/>}
 

@@ -56,7 +56,8 @@ def index(request,data,org,member):
 
 @endpoint("GET",scoped=True,permission="kiosks.read")
 def detail(request,data,org,member,kiosk_id):
-    if not verified(request):return error("Vérifiez votre téléphone.",403)
+    if not verified(request) and not (managed_ready(request.user) and not is_founder(member)):return error("Vérifiez votre téléphone.",403)
+    if managed_account(request.user) and not professional(org):return error("Abonnement professionnel non actif.",403)
     k=visible(org,member).filter(pk=kiosk_id).first()
     if not k:return error("Kiosque introuvable.",404)
     return JsonResponse({"kiosk":item(k,is_founder(member))})

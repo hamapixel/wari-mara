@@ -10,3 +10,7 @@ dist/
 coverage/
 *.sqlite3
 .vscode/
+
+# Local operator brand assets, pending authorization for redistribution
+/frontend/public/operators/*.png
+/frontend/public/operators/*.download
