@@ -82,9 +82,9 @@ export function AuthGate() {
     {message&&<div className="auth-feedback success" role="status"><CheckCircle2 size={20}/><span>{message}</span></div>}
     {error&&<div className="auth-feedback error" role="alert"><CircleAlert size={20}/><span>{error}</span></div>}
     <div className="auth-state-icon warn"><Clock3 size={28}/></div>
-    <p className="auth-kicker">Bonjour, {account.first_name}</p><h1>Activation en attente</h1><p className="auth-intro">Votre compte est créé. L'accès professionnel nécessite une vérification et l'activation de votre abonnement.</p>
+    <p className="auth-kicker">Bonjour, {account.first_name}</p><h1>Votre espace WariMara</h1><p className="auth-intro">Retrouvez votre organisation, votre abonnement et la sécurité de votre compte.</p>
     <div className="auth-account-summary"><div><span>Votre activité</span><strong>{account.activity_name}</strong></div><div><span>Type de compte</span><strong>{account.kind==='owner'?'Propriétaire':'Agent indépendant'}</strong></div><div><span>Téléphone déclaré</span><strong>{account.phone}</strong></div><div><span>Statut</span><strong className="auth-pending-label">{account.phone_verified?'Téléphone vérifié':'Non vérifié'}</strong></div></div>
-    <div className="auth-note"><Banknote size={22}/><div><strong>Paiement en espèces uniquement</strong><p>Les abonnements seront activés manuellement après encaissement. Ce service est en cours de développement.</p></div></div>
+    <div className="auth-note"><Banknote size={22}/><div><strong>Paiement en espèces uniquement</strong><p>Les abonnements sont activés manuellement après encaissement. Consultez votre organisation pour connaître votre statut.</p></div></div>
     <button className="auth-secondary" onClick={()=>setOrganizationOpen(true)} disabled={busy}><Store size={18}/> Mon organisation</button>
     <button className="auth-secondary" onClick={()=>setSecurityOpen(true)} disabled={busy}><ShieldCheck size={18}/> Sécurité de mon compte</button>
     <button className="auth-primary" onClick={()=>setDemo(true)} disabled={busy}>Découvrir la démo <ArrowRight size={19}/></button>

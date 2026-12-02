@@ -71,8 +71,11 @@ def collect(request,data):
     amount=data.get("amount")
     if data.get("method")!="cash" or type(months) is not int or months not in (1,12) or type(amount) is not int or amount<=0:
         return error("Encaissement en espèces et montant entier requis.")
-    org=Organization.objects.select_for_update().filter(pk=oid).first()
-    if not org:return error("Organisation introuvable.",404)
+    candidate=Organization.objects.filter(pk=oid).first()
+    if not candidate:return error("Organisation introuvable.",404)
+    founder=User.objects.select_for_update().get(pk=candidate.founder_id)
+    org=Organization.objects.select_for_update().get(pk=oid)
+    org.founder=founder
     existing=CashReceipt.objects.filter(request_id=key).first()
     if existing:
         if (existing.organization_id,existing.plan_id,existing.months,existing.amount)!=(oid,pid,months,amount):
@@ -80,9 +83,6 @@ def collect(request,data):
         return JsonResponse({"receipt":receipt_data(existing)})
     if CashReceipt.objects.filter(organization=org,period__isnull=True).exists():
         return error("Un encaissement non activé existe déjà pour cette organisation.",409)
-    # Serialize review/suspension with cash acceptance by locking the founder.
-    founder=User.objects.select_for_update().get(pk=org.founder_id)
-    org.founder=founder
     if not founder_eligible(org):return error("Le dossier du fondateur doit être approuvé et son téléphone vérifié.",409)
     p=Plan.objects.select_for_update().filter(pk=pid,active=True).first()
     if not p:return error("Formule indisponible.",404)
@@ -100,12 +100,13 @@ def collect(request,data):
 def activate(request,data,receipt_id):
     candidate=CashReceipt.objects.filter(pk=receipt_id).first()
     if not candidate:return error("Reçu introuvable.",404)
+    owner_id=Organization.objects.values_list("founder_id",flat=True).get(pk=candidate.organization_id)
+    founder=User.objects.select_for_update().get(pk=owner_id)
     org=Organization.objects.select_for_update().get(pk=candidate.organization_id)
+    org.founder=founder
     r=CashReceipt.objects.select_for_update().get(pk=receipt_id)
     if SubscriptionPeriod.objects.filter(receipt=r).exists():
         return JsonResponse({"receipt":receipt_data(r)})
-    founder=User.objects.select_for_update().get(pk=org.founder_id)
-    org.founder=founder
     if not founder_eligible(org):return error("Le fondateur doit être autorisé et son dossier approuvé.",409)
     now=timezone.now()
     latest=SubscriptionPeriod.objects.filter(organization=org).first()
