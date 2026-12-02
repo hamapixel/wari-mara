@@ -105,6 +105,10 @@ def serialize_member(m, viewer):
             "role_id":str(m.role_id) if m.role_id and m.role.organization_id == m.organization_id else None,
             "founder":is_founder(m),"active":m.active,"account_active":m.user.is_active}
 
+def team_reader(request,org):
+    from subscriptions.service import access_data
+    return privileged(request) or (managed_ready(request.user) and access_data(org)["access"] in ("active","trial"))
+
 def member_page(request, org, viewer):
     query = request.GET.get("q", "").strip()
     if len(query) > 120:
@@ -128,14 +132,15 @@ def member_page(request, org, viewer):
     return {"members":[serialize_member(m,viewer) for m in page.object_list],
             "page":page.number,"pages":paginator.num_pages,"total":paginator.count,"page_size":10}
 
-@endpoint("GET",scoped=True,permission="team.read",strong=True)
+@endpoint("GET",scoped=True,permission="team.read")
 def list_members(request,data,org,member):
+    if not team_reader(request,org):return error("Accès sécurisé requis.",403)
     return JsonResponse(member_page(request,org,member))
 
 @endpoint("GET",scoped=True)
 def detail(request,data,org,member):
     result = {"organization":org_data(member),"roles":[],"members":[],"invitations":[],"events":[]}
-    if privileged(request) and "team.read" in permissions(member):
+    if team_reader(request,org) and "team.read" in permissions(member):
         first_page = member_page(request,org,member)
         result["members"] = first_page["members"]
         result["member_page"] = {key:value for key,value in first_page.items() if key != "members"}

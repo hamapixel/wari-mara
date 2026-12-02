@@ -1,6 +1,6 @@
 export type Account = {
   id: string; first_name: string; last_name: string; phone: string;
-  activity_name: string; kind: 'independent' | 'owner'; access: 'pending'; phone_verified: boolean; email: string; email_verified: boolean; mfa_enabled: boolean;
+  activity_name: string; kind: 'independent' | 'owner' | 'employee'; employee_login?:string; must_change_password?:boolean; access: 'pending'; phone_verified: boolean; email: string; email_verified: boolean; mfa_enabled: boolean;
 }
 export type Session = {user: Account | null; csrf_token: string; message?: string; enrollment_key?: string}
 export function normalizePhone(value: string): string {
@@ -22,7 +22,7 @@ async function readSession(response: Response): Promise<Session> {
 export async function fetchSession(signal?: AbortSignal): Promise<Session> {
   return readSession(await fetch('/api/v1/auth/session/', {credentials: 'same-origin', cache: 'no-store', signal}))
 }
-export async function submitAuth(action: 'register' | 'login' | 'logout' | 'email/send' | 'email/confirm' | 'phone/confirm' | 'reset/send' | 'reset/confirm' | 'mfa/start' | 'mfa/confirm', data: Record<string, string> = {}): Promise<Session> {
+export async function submitAuth(action: 'register' | 'login' | 'logout' | 'email/send' | 'email/confirm' | 'phone/confirm' | 'reset/send' | 'reset/confirm' | 'mfa/start' | 'mfa/confirm' | 'employee/password', data: Record<string, string> = {}): Promise<Session> {
   const {csrf_token} = await fetchSession()
   return readSession(await fetch('/api/v1/auth/' + action + '/', {
     method: 'POST', credentials: 'same-origin', cache: 'no-store',
