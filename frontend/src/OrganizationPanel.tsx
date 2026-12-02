@@ -17,7 +17,7 @@ import { WorkspaceHeader, WorkspaceProfile, OrganizationChooser } from './Worksp
 import type { Account } from './auth'
 
 type Tab=OrgTab
-const eventNames:Record<string,string>={'role.created':'Rôle créé','role.updated':'Rôle modifié','member.updated':'Employé modifié','employee.created':'Employé créé','employee.password_reset':'Mot de passe employé réinitialisé','invitation.created':'Invitation créée','invitation.cancelled':'Invitation annulée','invitation.accepted':'Invitation acceptée','kiosk.created':'Kiosque créé','kiosk.updated':'Kiosque modifié','kiosk.assigned':'Employé affecté','kiosk.unassigned':'Affectation retirée'}
+const eventNames:Record<string,string>={'role.created':'Rôle créé','role.updated':'Rôle modifié','member.updated':'Employé modifié','employee.created':'Employé créé','employee.password_reset':'Mot de passe employé réinitialisé','invitation.created':'Invitation créée','invitation.cancelled':'Invitation annulée','invitation.accepted':'Invitation acceptée','kiosk.created':'Kiosque créé','kiosk.updated':'Kiosque modifié','kiosk.assigned':'Employé affecté','kiosk.unassigned':'Affectation retirée','mobile_account.created':'Compte électronique créé'}
 
 export function OrganizationPanel({account,onAccountUpdate,onSecurity,onLogout,managed=false}:{account:Account;onAccountUpdate:(a:Account)=>void;onSecurity:()=>void;onLogout:()=>void;managed?:boolean}){
   const [overview,setOverview]=useState<Overview|null>(null)

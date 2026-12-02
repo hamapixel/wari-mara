@@ -1,6 +1,9 @@
 from django.urls import path
-from . import views, kiosk_views, employee_views
+from . import views, kiosk_views, employee_views, mobile_money_views
 urlpatterns = [
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/mobile-money/",mobile_money_views.index),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/mobile-money/create/",mobile_money_views.create),
+
     path("<uuid:org_id>/members/create/",employee_views.create_employee),
     path("<uuid:org_id>/members/<uuid:member_id>/reset-password/",employee_views.reset_employee),
     path("<uuid:org_id>/members/<uuid:member_id>/profile/",employee_views.profile),

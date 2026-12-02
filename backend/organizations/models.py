@@ -92,3 +92,25 @@ class KioskAssignment(models.Model):
     assigned_at = models.DateTimeField(auto_now_add=True)
     class Meta:
         constraints = [models.UniqueConstraint(fields=["kiosk","member"],name="unique_kiosk_assignment")]
+
+class MobileMoneyAccount(models.Model):
+    class Operator(models.TextChoices):
+        ORANGE = "orange", "Orange Money"
+        MOOV = "moov", "Moov Money"
+        WAVE = "wave", "Wave"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kiosk = models.ForeignKey(Kiosk,on_delete=models.PROTECT,related_name="mobile_accounts")
+    operator = models.CharField(max_length=12,choices=Operator.choices)
+    phone = models.CharField(max_length=16)
+    initial_balance = models.PositiveBigIntegerField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["operator"]
+        constraints = [
+            models.UniqueConstraint(fields=["kiosk","operator"],name="unique_kiosk_mobile_operator"),
+            models.CheckConstraint(condition=models.Q(operator__in=["orange","moov","wave"]),name="mobile_valid_operator"),
+            models.CheckConstraint(condition=models.Q(initial_balance__gte=0,initial_balance__lte=999999999999),name="mobile_initial_balance_range"),
+        ]
