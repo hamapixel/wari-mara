@@ -2,7 +2,8 @@ import re
 from datetime import date
 from uuid import UUID
 from django.core.exceptions import PermissionDenied
-from django.db.models import Max,Q,Sum,Count
+from django.db.models import Max,Q,Sum,Count,Case,When,Value,CharField
+from django.db.models.functions import Cast,Concat,LPad,Replace
 from django.http import JsonResponse
 from accounts.views import error,field
 from .access import is_founder,permissions
@@ -100,13 +101,14 @@ def filtered(request,k):
     if end:qs=qs.filter(session__business_date__lte=date.fromisoformat(end))
     if start and end and date.fromisoformat(start)>date.fromisoformat(end):raise ValueError()
     if q:
-        match=Q(operator_reference__icontains=q)|Q(account__phone__icontains=q)|Q(actor__first_name__icontains=q)|Q(actor__last_name__icontains=q)
-        parts=q.upper().split("-")
-        if len(parts)==5 and parts[:2]==["TX","K"] and all(p.isascii() and p.isdigit() for p in parts[2:]) and len(parts[2])<=9 and len(parts[3])==8 and len(parts[4])<=9:
-            try:d=date(int(parts[3][:4]),int(parts[3][4:6]),int(parts[3][6:]))
-            except ValueError:pass
-            else:match|=Q(session__kiosk__number=int(parts[2]),session__business_date=d,number=int(parts[4]))
-        qs=qs.filter(match)
+        def padded(field):
+            return Case(When(**{field+"__lt":10000,"then":LPad(Cast(field,CharField()),4,Value("0"))}),default=Cast(field,CharField()),output_field=CharField())
+        kiosk_number=padded("session__kiosk__number")
+        qs=qs.annotate(
+            tx_reference=Concat(Value("TX-K-"),kiosk_number,Value("-"),Replace(Cast("session__business_date",CharField()),Value("-"),Value("")),Value("-"),padded("number")),
+            wallet_reference=Concat(Value("MM-K-"),kiosk_number,Value("-"),padded("account__number")),
+            actor_name=Concat("actor__first_name",Value(" "),"actor__last_name"))
+        qs=qs.filter(Q(tx_reference__icontains=q)|Q(wallet_reference__icontains=q)|Q(operator_reference__icontains=q)|Q(account__phone__icontains=q)|Q(actor_name__icontains=q))
     return qs.select_related("session__kiosk","account__kiosk","actor","reversal__session__kiosk","reverses__session__kiosk")
 
 def summary(qs):

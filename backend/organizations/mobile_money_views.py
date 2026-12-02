@@ -14,7 +14,7 @@ from .mobile_ledger import electronic_balance
 def account_data(row):
     return {"id":str(row.pk),"reference":row.reference,"operator":row.operator,"name":row.get_operator_display(),
             "phone":row.phone,"initial_balance":row.initial_balance,"original_balance":row.original_balance,
-            "current_balance":row.ledger_balance if hasattr(row,"ledger_balance") else electronic_balance(row),"initial_locked":row.ledger_count>0 if hasattr(row,"ledger_count") else row.operations.exists(),
+            "current_balance":int(row.ledger_balance if hasattr(row,"ledger_balance") else electronic_balance(row)),"initial_locked":row.ledger_count>0 if hasattr(row,"ledger_count") else row.operations.exists(),
             "active":row.active,"version":row.version,"kiosk_id":str(row.kiosk_id),
             "kiosk_name":row.kiosk.name,"kiosk_reference":row.kiosk.reference,"kiosk_active":row.kiosk.active,
             "created_at":row.created_at.isoformat()}
@@ -57,7 +57,7 @@ def filtered(request,qs,allow_kiosk=False):
     return qs
 
 def safe_amount(n):
-    return str(n) if n>9007199254740991 else n
+    return str(int(n)) if n>9007199254740991 else int(n)
 
 def totals(qs):
     s=qs.aggregate(total_initial=Sum("initial_balance"),active_initial=Sum("initial_balance",filter=Q(active=True,kiosk__active=True)),active_count=Count("pk",filter=Q(active=True,kiosk__active=True)),account_count=Count("pk"))

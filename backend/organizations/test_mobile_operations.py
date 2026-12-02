@@ -113,3 +113,69 @@ def test_closed_cash_and_stale_account_version_rejected(client):
     assert mutate(client,org,k,row,"close",counts={"note_10000":10}).status_code==200
     assert send(client,txpath(org,k,"deposit/"),body(a,session(client,org,k))).status_code==409
     assert MobileOperation.objects.count()==0
+
+
+def test_current_totals_are_not_multiplied_or_filtered_by_search(client):
+    org,k,a,row=prepare(client)
+    second=create(client,org,"Second")
+    assert add(client,org,second,operator="wave",phone="76123456",amount=30000).status_code==201
+    assert send(client,txpath(org,k,"deposit/"),body(a,row,20000,"OP-1")).status_code==201
+    assert send(client,txpath(org,k,"withdrawal/"),body(a,session(client,org,k),5000,"OP-2")).status_code==201
+    assert send(client,txpath(org,k,"commission/"),body(a,session(client,org,k),1000,"OP-3",reason="Crédit constaté")).status_code==201
+    local=client.get(BASE+url(org,k),{"q":"absent"}).json()
+    assert local["total"]==0 and local["active_initial"]==100000 and local["active_current"]==86000
+    global_data=client.get(BASE+str(org.pk)+"/mobile-money/",{"operator":"wave"}).json()
+    assert global_data["total"]==1 and global_data["active_current"]==116000 and global_data["active_initial"]==130000
+    by={r["operator"]:r for r in global_data["by_operator"]}
+    assert by["orange"]["current_amount"]==86000 and by["wave"]["current_amount"]==30000
+    a.refresh_from_db()
+    assert send(client,url(org,k,str(a.pk)+"/update/"),{"version":a.version,"action":"disable","reason":"Compte désactivé"}).status_code==200
+    g=client.get(BASE+str(org.pk)+"/mobile-money/").json()
+    assert g["active_current"]==30000 and g["inactive_current"]==86000 and g["total_current"]==116000
+
+def test_search_filters_and_pagination_keep_whole_selection_totals(client):
+    org,k,a,row=prepare(client)
+    for i in range(13):
+        r=send(client,txpath(org,k,"deposit/"),body(a,session(client,org,k),1000,f"SEARCH-{i:02d}"))
+        assert r.status_code==201,r.content
+    data=client.get(BASE+txpath(org,k),{"q":"SEARCH","page":2}).json()
+    assert data["total"]==13 and data["pages"]==2 and len(data["items"])==1
+    assert data["summary"]["deposit"]=="13000" and data["summary"]["cash_net"]=="13000"
+    ref=data["items"][0]["reference"]
+    assert client.get(BASE+txpath(org,k),{"q":ref}).json()["total"]==1
+    assert client.get(BASE+txpath(org,k),{"q":"TX-K-0001"}).json()["total"]==13
+    assert client.get(BASE+txpath(org,k),{"q":a.reference}).json()["total"]==13
+    assert client.get(BASE+txpath(org,k),{"operator":"wave"}).json()["total"]==0
+
+def test_report_contains_signed_reversal_and_net_commission(client):
+    org,k,a,row=prepare(client)
+    r=send(client,txpath(org,k,"commission/"),body(a,row,500,"COMM-1",reason="Crédit constaté"))
+    original=r.json()["operation"]
+    assert send(client,txpath(org,k,original["id"]+"/reverse/"),body(a,session(client,org,k),reason="Crédit annulé réellement")).status_code==201
+    params={"start":row["date"],"end":row["date"]}
+    report=client.get(BASE+txpath(org,k,"report/"),params).json()
+    assert len(report["items"])==2 and report["summary"]["commission"]=="500" and report["summary"]["commission_net"]=="0"
+    assert report["summary"]["electronic_net"]=="0" and report["summary"]["reversal"]=="500"
+    assert report["items"][0]["original_reference"]==original["reference"]
+    assert report["items"][1]["reversal_reference"]==report["items"][0]["reference"]
+    assert client.get(BASE+txpath(org,k),{"state":"effective"}).json()["total"]==0
+    assert client.get(BASE+txpath(org,k),{"state":"reversed"}).json()["total"]==2
+
+def test_report_permissions_and_period_required(client):
+    org,k,a,row=prepare(client)
+    report=BASE+txpath(org,k,"report/")
+    assert client.get(report).status_code==400
+    assert client.get(report,{"start":"2020-01-01","end":"2026-12-01"}).status_code==400
+    assert client.get(report,{"start":"2026-12-01","end":"2026-01-01"}).status_code==400
+    b,m=agent(client,org,k,["kiosks.read","cash.read","reports.read"])
+    params={"start":row["date"],"end":row["date"]}
+    assert b.get(report,params).status_code==403
+    assert client.get(report,params).status_code==200
+
+def test_operation_actions_require_current_cash_owner_and_are_distinct_from_manual_moves(client):
+    org,k,a,row=prepare(client)
+    assert session(client,org,k)["can_operate"] is True
+    b,m=agent(client,org,k,["kiosks.read","cash.read","deposit.create"])
+    assert session(b,org,k)["can_operate"] is False
+    assert send(b,txpath(org,k,"deposit/"),body(a,row)).status_code==403
+    assert MobileOperation.objects.count()==0 and CashEntry.objects.count()==0

@@ -9,7 +9,7 @@ export type OperationPage={items:Operation[];summary:Summary;page:number;pages:n
 export type Report={organization:string;kiosk:string;kiosk_reference:string;start:string;end:string;filters:{kind:string;operator:string;state:string;q:string};summary:Summary;items:Operation[]}
 export type Filters={q:string;kind:string;operator:string;state:string;start:string;end:string}
 export const emptyFilters:Filters={q:'',kind:'all',operator:'all',state:'all',start:'',end:''}
-export function todayBamako(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Bamako',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
+export function todayBamako(){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Bamako',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value||'').join('-')}
 export function signedMoney(value:number|string){return (BigInt(value)>0n?'+':'')+cashMoney(value)}
 export function operationAmount(raw:string){const value=parseAmount(raw);if(value<=0)throw Error('Le montant doit être strictement positif.');return value}
 export function operationDeltas(kind:Kind,amount:number,original?:Operation|null){if(kind==='deposit')return [amount,-amount];if(kind==='withdrawal')return [-amount,amount];if(kind==='commission')return [0,amount];if(!original)throw Error('Opération originale requise.');return [-original.cash_delta,-original.electronic_delta]}
