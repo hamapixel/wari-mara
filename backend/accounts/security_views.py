@@ -191,7 +191,8 @@ def employee_password(request):
         if not p or not u.is_active or u.password!=request.user.password or not u.memberships.filter(active=True).exists():
             return error("Accès refusé.",403)
         if p.temporary_until and p.temporary_until<=timezone.now():return error("Mot de passe provisoire expiré.",403)
-        current=field(data,"current_password",128)
+        current=data.get("current_password")
+        if not isinstance(current,str) or not current or len(current)>128:raise ValueError()
         new=password_field(data)
         if not u.check_password(current):return error("Mot de passe actuel incorrect.",401)
         if new==current:return error("Choisissez un autre mot de passe.")

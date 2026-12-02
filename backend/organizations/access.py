@@ -63,7 +63,9 @@ def require_financial_access(request, organization_id, permission):
     if not member or permission not in permissions(member) or permission not in CATALOG:
         raise PermissionDenied("Permission insuffisante.")
     state=security_state(request.user)
-    managed=managed_ready(request.user) and not is_founder(member)
+    managed=managed_account(request.user)
+    if managed and (not managed_ready(request.user) or is_founder(member)):
+        raise PermissionDenied("Accès employé non autorisé.")
     if not managed and (not state or state.verified_phone!=request.user.username or (state.totp_nonce and not has_mfa_session(request,state))):
         raise PermissionDenied("Vérification de sécurité requise.")
     if access_data(member.organization)["access"] not in ("active","trial"):

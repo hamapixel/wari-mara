@@ -74,14 +74,14 @@ export function AuthGate() {
     if(submitting.current) return
     setBusy(true);setError('');submitting.current=true
     try {await submitAuth('logout');setAccount(null);setDemo(false);setSecurityOpen(false);setOrganizationOpen(false);navigate('login');setMessage('Vous êtes déconnecté.')}
-    catch(e){setError(e instanceof Error?e.message:'Déconnexion impossible. Réessayez.')}
+    catch(e){setOrganizationOpen(false);setError(e instanceof Error?e.message:'Déconnexion impossible. Réessayez.')}
     finally{setBusy(false);submitting.current=false}
   }
   if(loading) return <div className="boot-screen" role="status"><img src="/warimara.svg" width="88" height="88" alt=""/><p className="boot-name">Wari<span>Mara</span></p><p className="boot-tagline">Votre argent, bien géré.</p><div className="boot-status"><span className="boot-spinner" aria-hidden="true"/>Chargement de votre espace…</div></div>
   if(startupError) return <Layout><div className="auth-state-icon warn"><CircleAlert size={27}/></div><h1>Connexion indisponible</h1><p className="auth-intro">Vérifiez votre connexion, puis réessayez. Aucun compte local n'est ouvert automatiquement.</p><button className="auth-primary" onClick={()=>setRetry(v=>v+1)}>Réessayer <ArrowRight size={19}/></button></Layout>
   if(account?.kind==='employee'&&account.must_change_password)return <Layout variant="pending"><EmployeePassword onUpdate={u=>{setAccount(u);setOrganizationOpen(true)}} onLogout={signOut}/></Layout>
   if(account?.kind==='employee'&&organizationOpen)return <OrganizationPanel managed={true} onLogout={signOut} onBack={()=>setOrganizationOpen(false)} onSecurity={()=>setSecurityOpen(true)}/>
-  if(account?.kind==='employee')return <Layout variant="pending"><div className="auth-state-icon"><UserRound size={28}/></div><h1>Mon espace employé</h1><p className="auth-intro">{account.activity_name} · {account.first_name} {account.last_name}</p><button className="auth-primary" onClick={()=>setOrganizationOpen(true)}>Ouvrir mon espace de travail</button><EmployeePassword onUpdate={setAccount} onLogout={signOut} personal/></Layout>
+  if(account?.kind==='employee')return <Layout variant="pending"><div className="auth-state-icon"><UserRound size={28}/></div><h1>Mon espace employé</h1>{error&&<p role="alert" className="auth-feedback error">{error}</p>}<p className="auth-intro">{account.activity_name} · {account.first_name} {account.last_name}</p><button className="auth-primary" onClick={()=>setOrganizationOpen(true)}>Ouvrir mon espace de travail</button><EmployeePassword onUpdate={setAccount} onLogout={signOut} personal/></Layout>
   if(account && demo) return <App onExitDemo={()=>setDemo(false)}/>
   if(account && organizationOpen) return <OrganizationPanel onLogout={signOut} onBack={()=>setOrganizationOpen(false)} onSecurity={()=>{setOrganizationOpen(false);setSecurityOpen(true)}}/>
   if(account && securityOpen) return <Layout variant="pending"><SecurityPanel account={account} onUpdate={setAccount} onBack={()=>setSecurityOpen(false)}/></Layout>

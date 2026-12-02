@@ -1,7 +1,7 @@
 import { useEffect,useRef,useState } from 'react'
 import type { FormEvent } from 'react'
 import { RoleDirectory, MemberDirectory } from './OrganizationDirectory'
-import { ArrowLeft, CheckCircle2, CircleAlert, Plus, ShieldCheck, UsersRound, X, RefreshCw, MailPlus, Moon, Sun, ChevronRight, LogOut } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, CircleAlert, Plus, ShieldCheck, UsersRound, X, RefreshCw, Moon, Sun, ChevronRight, LogOut } from 'lucide-react'
 import { orgRequest } from './organizations'
 import type { Overview, Detail, Role, Member } from './organizations'
 import { ManagedEmployeeForm, EmployeeCredentials } from './ManagedEmployee'
@@ -32,7 +32,6 @@ export function OrganizationPanel({onBack,onSecurity,onLogout,managed=false}:{on
   const [roleName,setRoleName]=useState('')
   const [chosen,setChosen]=useState<string[]>([])
   const [inviteForm,setInviteForm]=useState(false)
-  const [joinForm,setJoinForm]=useState(false)
   const [credentials,setCredentials]=useState<Credentials|null>(null)
   const [editMember,setEditMember]=useState<Member|null>(null)
   const [dark,setDark]=useState(readTheme)
@@ -58,7 +57,7 @@ export function OrganizationPanel({onBack,onSecurity,onLogout,managed=false}:{on
     return ()=>controller.abort()
   },[selected,revision])
 
-  function clearForms(){setRoleForm(false);setInviteForm(false);setJoinForm(false);setEditMember(null);setCredentials(null);setCancelInvite('')}
+  function clearForms(){setRoleForm(false);setInviteForm(false);setEditMember(null);setCredentials(null);setCancelInvite('')}
   function choose(id:string){clearForms();setError('');setSuccess('');setTab('overview');setSelected(id)}
   function go(next:Tab){if(lock.current)return;clearForms();setError('');setSuccess('');setTab(next);window.scrollTo(0,0)}
   async function mutate<T>(path:string,data:Record<string,unknown>,message:string,done?:(result:T)=>void){
@@ -72,17 +71,15 @@ export function OrganizationPanel({onBack,onSecurity,onLogout,managed=false}:{on
   }
   function openRole(role:Role|null){setEditRole(role);setRoleName(role?.name||'');setChosen(role?.permissions||[]);setRoleForm(true)}
   function saveRole(e:FormEvent){e.preventDefault();void mutate(selected+'/roles/'+(editRole?editRole.id+'/':''),{name:roleName,permissions:chosen},'Rôle enregistré.',()=>setRoleForm(false))}
-  function join(e:FormEvent<HTMLFormElement>){e.preventDefault();const token=String(new FormData(e.currentTarget).get('token')||'').trim();void mutate<{organization:{id:string}}>('accept/',{token},'Organisation rejointe.',r=>{clearForms();setSelected(r.organization.id);setTab('overview')})}
   const org=detail?.organization
   const canManage=Boolean(org?.founder&&overview?.strong)
   const canReadTeam=Boolean((overview?.strong||managed)&&org?.permissions.includes('team.read'))
   return <div className={'org-page'+(dark?' org-dark':'')}>
     <header className="org-header"><button aria-label="Retour au compte" onClick={onBack} disabled={busy}><ArrowLeft size={21}/></button><img src="/warimara.svg" alt="" width="38" height="38"/><div><strong>Wari<span>Mara</span></strong><small>Mon organisation</small></div><button className="org-refresh" aria-label={dark?"Activer le mode clair":"Activer le mode sombre"} aria-pressed={dark} onClick={()=>setDark(v=>!v)}>{dark?<Sun size={20}/>:<Moon size={20}/>}</button><button aria-label="Actualiser" disabled={busy||loading} onClick={()=>{setError('');setRevision(v=>v+1)}}><RefreshCw size={19}/></button><button aria-label="Se déconnecter" disabled={busy} onClick={onLogout}><LogOut size={19}/></button></header>
     <main className="org-main">
-      <section className="org-intro"><div><p className="org-eyebrow">Espace professionnel</p><h1>Mon organisation</h1><p>Gérez votre activité, vos points de service et votre équipe.</p></div>{!managed&&<button className="org-outline" onClick={()=>{clearForms();setJoinForm(true)}} disabled={busy||loading}><MailPlus size={18}/> Ancienne invitation</button>}</section>
+      <section className="org-intro"><div><p className="org-eyebrow">Espace professionnel</p><h1>Mon organisation</h1><p>Gérez votre activité, vos points de service et votre équipe.</p></div></section>
       {error&&<div className="auth-feedback error" role="alert"><CircleAlert size={20}/><span>{error}</span></div>}
       {success&&<div className="auth-feedback success" role="status"><CheckCircle2 size={20}/><span>{success}</span></div>}
-      {joinForm&&<section className="org-card"><div className="org-card-title"><h2>Accepter une invitation</h2><button className="org-icon" disabled={busy} aria-label="Fermer" onClick={()=>setJoinForm(false)}><X size={20}/></button></div><p>Utilisez le code privé fourni par le fondateur. Votre téléphone doit être vérifié.</p><form className="auth-form" onSubmit={join}><label>Code d'invitation<input name="token" required maxLength={100} autoComplete="off" disabled={busy}/></label><button className="auth-primary" disabled={busy||!overview?.verified}>Rejoindre l'organisation</button></form>{!overview?.verified&&<button className="auth-secondary" onClick={onSecurity}>Vérifier mon téléphone</button>}</section>}
       {overview&&overview.organizations.length>0&&<label className="org-select-label">Organisation actuelle<select value={selected} onChange={e=>choose(e.target.value)} disabled={busy||loading}>{overview.organizations.map(o=><option key={o.id} value={o.id}>{o.name} · {o.founder?'Fondateur':'Employé'}</option>)}</select></label>}
       {loading?<div className="org-card" role="status">Chargement de votre organisation…</div>:!org?<div className="org-card">Aucune organisation accessible. Contactez votre responsable.</div>:<>
         {tab==='overview'&&<><OrganizationHero org={org} onNavigate={go} disabled={busy}/><SubscriptionNotice org={org} onNavigate={go} disabled={busy}/></>}

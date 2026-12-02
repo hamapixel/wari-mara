@@ -39,6 +39,7 @@ def kiosks(request,data,org,member,member_id):
 
 
 from datetime import timedelta
+from uuid import UUID
 import secrets
 from django.utils import timezone
 from accounts.models import User,AccountProfile
@@ -65,9 +66,9 @@ def create_employee(request,data,org,member):
     phone=normalize_phone(field(data,"phone",40))
     role=role_for(org,field(data,"role_id",36))
     if not role:return error("Rôle introuvable.",404)
-    kiosk=Kiosk.objects.filter(organization=org,pk=field(data,"kiosk_id",36),active=True).first()
+    kiosk=Kiosk.objects.filter(organization=org,pk=UUID(field(data,"kiosk_id",36)),active=True).first()
     if not kiosk:return error("Kiosque actif introuvable.",404)
-    if Membership.objects.filter(organization=org,user__account_profile__kind="employee",user__account_profile__contact_phone=phone).exists():
+    if Membership.objects.filter(organization=org).filter(Q(user__username=phone)|Q(user__account_profile__kind="employee",user__account_profile__contact_phone=phone)).exists():
         return error("Ce téléphone est déjà associé à un employé de votre entreprise.",409)
     user=User(username="WM-"+secrets.token_hex(5).upper(),first_name=first,last_name=last)
     user.set_unusable_password()
