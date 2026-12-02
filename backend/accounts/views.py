@@ -13,6 +13,8 @@ from django.views.decorators.http import require_GET, require_POST
 from .identity import normalize_phone
 from .models import AccountProfile, User
 from .throttle import allow_attempt
+from .security import check_totp_locked, security_state, has_mfa_session
+from django.views.decorators.debug import sensitive_post_parameters
 
 def error(message, status=400):
     return JsonResponse({"message": message}, status=status)
@@ -46,6 +48,7 @@ def account_data(user):
     profile = AccountProfile.objects.filter(user=user).first()
     if not profile:
         return None
+    state = security_state(user)
     return {
         "id": str(user.pk),
         "first_name": user.first_name,
@@ -54,7 +57,10 @@ def account_data(user):
         "activity_name": profile.activity_name,
         "kind": profile.kind,
         "access": "pending",
-        "phone_verified": False,
+        "phone_verified": bool(state and state.verified_phone == user.username),
+        "email_verified": bool(state and user.email and state.verified_email == user.email),
+        "email": user.email,
+        "mfa_enabled": bool(state and state.totp_nonce),
     }
 
 def rate_response(request, action, identity=""):
@@ -70,6 +76,10 @@ def rate_response(request, action, identity=""):
 @never_cache
 @require_GET
 def session(request):
+    if request.user.is_authenticated:
+        state = security_state(request.user)
+        if state and state.totp_nonce and not has_mfa_session(request, state):
+            logout(request)
     return JsonResponse({"user": account_data(request.user), "csrf_token": get_token(request)})
 
 @never_cache
@@ -129,9 +139,20 @@ def sign_in(request):
     user = authenticate(request, username=phone, password=password)
     if user is None or account_data(user) is None:
         return error("Numéro ou mot de passe incorrect.", 401)
-    # This endpoint grants only a pending customer session, never a privileged session.
-    login(request, user)
-    return JsonResponse({"user": account_data(user), "csrf_token": get_token(request)})
+    # Recheck password hash under lock to prevent a reset/login race.
+    with transaction.atomic():
+        locked = User.objects.select_for_update().get(pk=user.pk)
+        if not locked.is_active or locked.password != user.password or locked.is_staff or locked.is_superuser:
+            return error("Numéro ou mot de passe incorrect.", 401)
+        state = security_state(locked)
+        if state and state.totp_nonce:
+            code = data.get("otp", "")
+            if not isinstance(code, str) or not check_totp_locked(locked, state, code):
+                return JsonResponse({"message": "Saisissez un code valide de votre application d’authentification.", "code": "mfa_required"}, status=428)
+        login(request, locked, backend="django.contrib.auth.backends.ModelBackend")
+        if state and state.totp_nonce:
+            request.session["mfa_nonce"] = state.totp_nonce
+        return JsonResponse({"user": account_data(locked), "csrf_token": get_token(request)})
 
 @never_cache
 @csrf_protect

@@ -1,8 +1,8 @@
 export type Account = {
   id: string; first_name: string; last_name: string; phone: string;
-  activity_name: string; kind: 'independent' | 'owner'; access: 'pending'; phone_verified: boolean;
+  activity_name: string; kind: 'independent' | 'owner'; access: 'pending'; phone_verified: boolean; email: string; email_verified: boolean; mfa_enabled: boolean;
 }
-export type Session = {user: Account | null; csrf_token: string}
+export type Session = {user: Account | null; csrf_token: string; message?: string; enrollment_key?: string}
 export function normalizePhone(value: string): string {
   let phone = value.replace(/[\s.-]/g, '')
   if (phone.startsWith('00223')) phone = '+' + phone.slice(2)
@@ -10,16 +10,19 @@ export function normalizePhone(value: string): string {
   if (!/^\+223[0-9]{8}$/.test(phone)) throw new Error('Saisissez un numéro malien de 8 chiffres.')
   return phone
 }
+export class AuthError extends Error {
+  constructor(message: string, public code?: string) { super(message); this.name = 'AuthError' }
+}
 async function readSession(response: Response): Promise<Session> {
   const result = await response.json().catch(() => null)
-  if (!response.ok) throw new Error(typeof result?.message === 'string' ? result.message : 'Service indisponible. Veuillez réessayer.')
+  if (!response.ok) throw new AuthError(typeof result?.message === 'string' ? result.message : 'Service indisponible. Veuillez réessayer.', typeof result?.code === 'string' ? result.code : undefined)
   if (!result || typeof result.csrf_token !== 'string' || !('user' in result)) throw new Error('Réponse du serveur invalide.')
   return result as Session
 }
 export async function fetchSession(signal?: AbortSignal): Promise<Session> {
   return readSession(await fetch('/api/v1/auth/session/', {credentials: 'same-origin', cache: 'no-store', signal}))
 }
-export async function submitAuth(action: 'register' | 'login' | 'logout', data: Record<string, string> = {}): Promise<Session> {
+export async function submitAuth(action: 'register' | 'login' | 'logout' | 'email/send' | 'email/confirm' | 'phone/confirm' | 'reset/send' | 'reset/confirm' | 'mfa/start' | 'mfa/confirm', data: Record<string, string> = {}): Promise<Session> {
   const {csrf_token} = await fetchSession()
   return readSession(await fetch('/api/v1/auth/' + action + '/', {
     method: 'POST', credentials: 'same-origin', cache: 'no-store',
