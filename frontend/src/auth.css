@@ -79,3 +79,53 @@
   .auth-aside>small{margin-top:30px}
 }
 @media(prefers-reduced-motion:reduce){.auth-spin{animation:none}}
+
+/* P02 mobile identity: keep the validated desktop layout intact. */
+.auth-mobile-hero{display:none}
+.auth-phone>span{display:flex;align-items:center;gap:6px}
+.mali-flag{display:inline-block;width:17px;height:12px;flex-shrink:0;border-radius:2px;background:linear-gradient(90deg,#159447 0 33.33%,#f4cd26 33.33% 66.66%,#ce2835 66.66%);box-shadow:0 0 0 1px #102c4310}
+.auth-phone input{padding-left:91px}
+@media(max-width:1023px){
+  .auth-layout{background:#f3f8f5;display:block}
+  .auth-main{justify-content:flex-start;gap:0;padding:0 0 max(20px,env(safe-area-inset-bottom,0px))}
+  .auth-mobile-hero{position:relative;isolation:isolate;display:block;width:100%;min-height:182px;padding:calc(24px + env(safe-area-inset-top,0px)) max(22px,calc((100% - 480px)/2)) 53px;background:radial-gradient(ellipse at 95% 0%,#159971,#075b45 50%,#064e3b);color:white;overflow:hidden;border-radius:0 0 30px 30px}
+  .auth-mobile-hero::after{content:"";position:absolute;z-index:-1;right:-70px;bottom:-120px;width:280px;height:210px;border:28px solid #ffc32823;border-radius:50%;transform:rotate(-28deg);pointer-events:none}
+  .auth-mobile-brand .auth-brand{margin:0;position:relative;z-index:1;color:#fff}
+  .auth-mobile-brand .auth-brand img{width:47px;height:47px;box-shadow:0 6px 18px #003b3033}
+  .auth-mobile-brand .auth-brand b{color:#ffc328}
+  .auth-mobile-brand .auth-brand small{color:#d5f4e7;font-size:11px}
+  .auth-mobile-art{position:absolute;right:max(18px,calc((100% - 490px)/2));bottom:30px;width:106px;height:96px;color:white;pointer-events:none}
+  .auth-mobile-art svg{width:100%;height:100%;display:block}
+  .auth-mobile-tagline{position:relative;z-index:1;margin:15px 100px 0 0;font-size:15px;font-weight:450;line-height:1.45;color:#edf9f3}
+  .auth-mobile-tagline span{display:block;color:#ffd361}
+  .auth-card{position:relative;z-index:2;width:min(calc(100% - 28px),480px);margin-top:-31px;padding:22px 20px;border-radius:24px;box-shadow:0 10px 35px #064e3b0d;background:#fff}
+  .auth-card h1{font-size:28px;font-weight:600;letter-spacing:-.65px}
+  .auth-kicker{font-size:13px;font-weight:500}
+  .auth-intro{font-size:14px;margin:9px 0 20px}
+  .auth-back{min-height:44px;margin:-8px 0 10px}
+  .auth-form{gap:15px}
+  .auth-form label,.auth-kind legend{font-size:14px;font-weight:500}
+  .auth-form input{height:52px;border-radius:14px;background:#f8fbf9}
+  .auth-kind-grid button{min-height:76px;border-radius:15px;font-size:13px}
+  .auth-primary,.auth-secondary{min-height:53px;border-radius:14px}
+  .auth-primary{background:linear-gradient(120deg,#087e5c,#09674f);border-color:#087e5c}
+  .auth-switch{font-size:14px}
+  .auth-main footer{margin:18px 16px 0;line-height:1.5}
+  .auth-variant-register .auth-mobile-hero,.auth-variant-pending .auth-mobile-hero{min-height:123px;padding-bottom:39px}
+  .auth-variant-register .auth-mobile-tagline,.auth-variant-pending .auth-mobile-tagline{display:none}
+  .auth-variant-register .auth-mobile-art,.auth-variant-pending .auth-mobile-art{width:78px;height:70px;bottom:24px}
+  .auth-variant-register .auth-card,.auth-variant-pending .auth-card{margin-top:-25px}
+  .auth-account-summary>div{font-size:13px}
+}
+@media(min-width:600px) and (max-width:1023px){
+  .auth-mobile-hero{min-height:206px;padding-top:36px}
+  .auth-card{padding:30px}
+}
+@media(max-width:360px){
+  .auth-mobile-hero{padding-left:18px;padding-right:18px}
+  .auth-mobile-art{right:11px;width:85px}
+  .auth-mobile-tagline{margin-right:82px;font-size:14px}
+  .auth-card{width:calc(100% - 20px);padding:18px 15px}
+  .auth-card h1{font-size:25px}
+  .auth-kind-grid button{font-size:12px}
+}
