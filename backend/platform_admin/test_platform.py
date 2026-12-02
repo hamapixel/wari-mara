@@ -92,3 +92,30 @@ def test_missing_secret_fails_closed(client,settings):
 def test_csrf_required():
     client=Client(enforce_csrf_checks=True)
     assert client.post(BASE+"login/",{},content_type="application/json").status_code==403
+
+
+def test_rotate_platform_factor_invalidates_existing_session(client):
+    import io
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+    u=provision()
+    step=int(time.time())//30
+    with patch("platform_admin.security.time.time",return_value=step*30):
+        assert login(client,u,step).status_code==200
+        old_nonce="b"*64
+        new_nonce="c"*64
+        cmd="platform_admin.management.commands.rotate_platform_mfa"
+        with patch(cmd+".sys.stdin.isatty",return_value=True), patch(cmd+".secrets.token_hex",return_value=new_nonce):
+            with patch(cmd+".getpass.getpass",side_effect=[PASSWORD,"invalid"]):
+                with pytest.raises(CommandError):
+                    call_command("rotate_platform_mfa",u.username,stdout=io.StringIO())
+            assert AccountSecurity.objects.get(user=u).totp_nonce==old_nonce
+            with patch(cmd+".getpass.getpass",side_effect=[PASSWORD,code_at(u.pk,new_nonce,step)]):
+                call_command("rotate_platform_mfa",u.username,stdout=io.StringIO())
+        assert AccountSecurity.objects.get(user=u).totp_nonce==new_nonce
+        assert client.get(BASE+"dashboard/").status_code==403
+        assert client.get(BASE+"session/").json()["admin"] is None
+        assert PlatformEvent.objects.filter(actor=u,action="mfa.rotated").exists()
+    with patch("platform_admin.security.time.time",return_value=(step+1)*30):
+        assert login(client,u,step+1).status_code==401
+        assert login(client,u,step+1,otp=code_at(u.pk,new_nonce,step+1)).status_code==200
