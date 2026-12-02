@@ -5,7 +5,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from accounts.identity import normalize_phone
 from accounts.models import User, AccountSecurity
-from platform_admin.security import configured, enrollment_key, match_step
+from platform_admin.security import configured, match_step
+from platform_admin.qr import show_enrollment
 from platform_admin.models import PlatformEvent
 
 class Command(BaseCommand):
@@ -13,6 +14,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("phone")
+        parser.add_argument("--manual", action="store_true", help="Afficher la clé de saisie manuelle au lieu du QR.")
 
     def handle(self, *args, **options):
         if not configured() or not sys.stdin.isatty():
@@ -28,8 +30,7 @@ class Command(BaseCommand):
         if not user.check_password(password):
             raise CommandError("Mot de passe incorrect.")
         nonce = secrets.token_hex(32)
-        self.stdout.write("Ajoutez cette NOUVELLE clé dans une application TOTP. Ne la partagez jamais.")
-        self.stdout.write(enrollment_key(user.pk, nonce))
+        show_enrollment(self.stdout, user, nonce, manual=options["manual"])
         step = match_step(user.pk, nonce, getpass.getpass("Code de la nouvelle clé : "))
         if step is None:
             raise CommandError("Code invalide. Ancienne clé inchangée.")

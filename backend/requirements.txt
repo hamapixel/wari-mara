@@ -5,3 +5,4 @@ redis>=6,<8
 argon2-cffi>=23.1,<26
 pytest>=8,<10
 pytest-django>=4.9,<5
+qrcode==8.2

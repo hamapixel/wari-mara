@@ -16,3 +16,6 @@ MFA obligatoire et anti-rejeu, session absolue de 30 minutes, contrôle des deux
 
 ## Renouvellement du facteur administrateur
 Depuis un terminal serveur privé, lancer `docker compose exec backend python manage.py rotate_platform_mfa "+223XXXXXXXX"`. Le mot de passe existant et un code généré par la nouvelle clé sont requis. L'ancienne clé et les anciennes sessions sont refusées après confirmation. Ne pas partager la nouvelle clé. Ne pas modifier PLATFORM_FACTOR_KEY pour renouveler un seul compte. Cette commande ne constitue pas une récupération publique.
+
+## QR privé (configuration et renouvellement)
+Les commandes create_platform_admin et rotate_platform_mfa affichent par défaut un QR TOTP local dans le terminal interactif (aucun service externe). Dans Google Authenticator : +, puis Scanner un code QR. Agrandir la fenêtre si nécessaire; ne pas capturer ni partager ce QR. Confirmer avec le code à six chiffres. Si le scan est impossible, annuler et relancer avec --manual. Le QR contient le secret, au même titre que la clé manuelle. La connexion quotidienne reste téléphone, mot de passe et code TOTP; aucun scan à chaque connexion. Les anciens comptes ne sont pas modifiés par cette mise à jour seule.
