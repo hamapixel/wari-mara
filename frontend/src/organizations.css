@@ -203,3 +203,15 @@
 @media(min-width:950px){.operation-quick{grid-template-columns:repeat(4,minmax(0,1fr))}.operation-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.operation-account-grid,.operation-history{grid-template-columns:1fr}.operation-account-filters{grid-template-columns:1fr}.kiosk-detail-nav button{font-size:clamp(9px,2.8vw,12px)}.operation-quick-card{padding:12px;min-height:104px}.operation-summary>div{padding:10px}.operation-summary strong{font-size:13px}.mobile-operation-document th,.mobile-operation-document td{font-size:9px;padding:3px}}
 @media print{.mobile-operation-document th,.mobile-operation-document td{font-size:9px;padding:5px}.mobile-operation-document tfoot{display:table-row-group}.mobile-operation-document tr{break-inside:avoid}}
+
+/* P09 — réouverture et rapport journalier */
+.cash-reopen{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
+.cash-daily-actions{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;padding:10px;border:1px solid #dce8e2;border-radius:12px;background:#f3f9f5}
+.cash-daily-actions label{display:grid;gap:4px;flex:1;min-width:130px;font-size:12px}
+.cash-daily-actions input{width:100%;min-width:0;min-height:44px;border:1px solid #d4e0da;border-radius:9px;padding:8px;background:transparent;color:inherit}
+.cash-daily-actions button,.cash-operation-warning button{min-height:44px;display:flex;align-items:center;justify-content:center;gap:6px}
+.cash-operation-warning{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}.cash-operation-warning p{flex:1;min-width:160px;margin:0}
+.org-dark .cash-daily-actions{background:#1e3d34;border-color:#38574c}.org-dark .cash-daily-actions input{border-color:#38574c}
+.cash-daily-document table{table-layout:fixed}.cash-daily-document td,.cash-daily-document th{overflow-wrap:anywhere}
+@media(max-width:600px){.cash-daily-actions button{width:100%}.cash-operation-warning button{width:100%}.cash-daily-document td,.cash-daily-document th{font-size:9px;padding:3px}}
+@media print{.cash-daily-document td,.cash-daily-document th{font-size:9px;padding:4px}}
