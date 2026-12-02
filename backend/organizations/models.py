@@ -104,13 +104,39 @@ class MobileMoneyAccount(models.Model):
     operator = models.CharField(max_length=12,choices=Operator.choices)
     phone = models.CharField(max_length=16)
     initial_balance = models.PositiveBigIntegerField()
+    original_balance = models.PositiveBigIntegerField()
+    number = models.PositiveIntegerField(editable=False)
+    active = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=0)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["operator"]
+        ordering = ["kiosk__number","number"]
         constraints = [
-            models.UniqueConstraint(fields=["kiosk","operator"],name="unique_kiosk_mobile_operator"),
+            models.UniqueConstraint(fields=["kiosk","number"],name="unique_kiosk_mobile_number"),
+            models.UniqueConstraint(fields=["kiosk","operator","phone"],name="unique_kiosk_mobile_phone"),
+            models.CheckConstraint(condition=models.Q(number__gt=0),name="mobile_positive_number"),
+            models.CheckConstraint(condition=models.Q(original_balance__gte=0,original_balance__lte=999999999999),name="mobile_original_balance_range"),
             models.CheckConstraint(condition=models.Q(operator__in=["orange","moov","wave"]),name="mobile_valid_operator"),
             models.CheckConstraint(condition=models.Q(initial_balance__gte=0,initial_balance__lte=999999999999),name="mobile_initial_balance_range"),
         ]
+
+
+    @property
+    def reference(self):
+        return f"MM-{self.kiosk.reference}-{self.number:04d}"
+
+class MobileMoneyChange(models.Model):
+    account = models.ForeignKey(MobileMoneyAccount,on_delete=models.PROTECT,related_name="changes")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    action = models.CharField(max_length=12,choices=[("correction","Correction"),("disable","Désactivation"),("enable","Réactivation")])
+    before_balance = models.PositiveBigIntegerField()
+    after_balance = models.PositiveBigIntegerField()
+    before_active = models.BooleanField()
+    after_active = models.BooleanField()
+    reason = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at","-id"]

@@ -41,7 +41,7 @@ def test_duplicate_accounts_and_invalid_amounts_are_refused(client):
     k=create(client,org,"Principal")
     second=create(client,org,"Second")
     assert add(client,org,k).status_code==201
-    assert add(client,org,k,phone="70123457").status_code==409
+    assert add(client,org,k).status_code==409
     assert add(client,org,second).status_code==409
     for amount in (-1,True,1.5,"1000",None,1000000000000):
         assert add(client,org,second,amount=amount).status_code==400
@@ -119,3 +119,54 @@ def test_founder_mfa_required_to_read_or_create(client):
     session.save()
     assert client.get(BASE+url(org,k)).status_code in (401,403)
     assert add(client,org,k,operator="wave").status_code in (401,403)
+
+
+def test_multiple_accounts_and_audited_correction(client):
+    owner,org,_=ready(client)
+    k=create(client,org,"Principal")
+    a=add(client,org,k).json()["account"]
+    b=add(client,org,k,phone="70123457",amount=50000).json()["account"]
+    assert a["reference"]=="MM-K-0001-0001" and b["reference"]=="MM-K-0001-0002"
+    path=url(org,k,a["id"]+"/update/")
+    payload={"action":"correction","initial_balance":120000,"reason":"Erreur de saisie","version":0}
+    assert send(client,path,{**payload,"reason":""}).status_code==400
+    assert send(client,path,payload).status_code==200
+    assert send(client,path,payload).status_code==409
+    data=client.get(BASE+url(org,k)).json()
+    assert data["total_initial"]==170000
+    row=MobileMoneyAccount.objects.get(pk=a["id"])
+    assert row.original_balance==100000 and row.initial_balance==120000
+    h=client.get(BASE+url(org,k,a["id"]+"/history/")).json()["items"]
+    assert len(h)==1 and h[0]["before_balance"]==100000 and h[0]["after_balance"]==120000
+
+def test_disable_reactivate_and_global_totals(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    k2=create(client,org,"Second")
+    a=add(client,org,k).json()["account"]
+    assert add(client,org,k2,phone="70123457",amount=50000).status_code==201
+    path=url(org,k,a["id"]+"/update/")
+    assert send(client,path,{"action":"disable","reason":"SIM inutilisée","version":0}).status_code==200
+    global_url=BASE+f"{org.pk}/mobile-money/"
+    d=client.get(global_url).json()
+    assert d["active_initial"]==50000 and d["inactive_initial"]==100000
+    assert client.get(global_url,{"state":"inactive"}).json()["total"]==1
+    assert client.get(global_url,{"kiosk":str(k2.pk)}).json()["total"]==1
+    assert client.get(global_url,{"q":a["reference"]}).json()["total"]==1
+    assert send(client,path,{"action":"enable","reason":"SIM disponible","version":1}).status_code==200
+    assert client.get(global_url).json()["active_initial"]==150000
+
+def test_employee_cannot_manage_history_or_global(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    a=add(client,org,k).json()["account"]
+    role=create_role(client,org,["kiosks.read","cash.read"])
+    creds=provision(client,org,role,k)
+    b=Client()
+    assert login(b,creds).status_code==200
+    assert personal(b,creds).status_code==200
+    assert b.get(BASE+f"{org.pk}/mobile-money/").status_code==403
+    assert b.get(BASE+url(org,k,a["id"]+"/history/")).status_code==403
+    assert send(b,url(org,k,a["id"]+"/update/"),{"action":"disable","reason":"Test refus","version":0}).status_code==403
+    assert send(client,url(org,k,a["id"]+"/update/"),{"action":"disable","reason":"SIM inutilisée","version":0}).status_code==200
+    assert b.get(BASE+url(org,k)).json()["accounts"]==[]
