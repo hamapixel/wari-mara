@@ -2,12 +2,12 @@ import {useEffect,useState} from 'react'
 import {Building2,Store,UsersRound,ShieldCheck,Wallet,LayoutDashboard,ChevronRight,CheckCircle2,Clock3,LockKeyhole,AlertCircle,Gift,History,KeyRound,ArrowUpRight} from 'lucide-react'
 import {orgRequest} from './organizations'
 import type {Organization,Detail} from './organizations'
-export type OrgTab='overview'|'roles'|'team'|'kiosks'|'billing'
-const tabs=[{id:'overview',name:'Accueil',Icon:LayoutDashboard},{id:'roles',name:'Rôles',Icon:ShieldCheck},{id:'team',name:'Équipe',Icon:UsersRound},{id:'kiosks',name:'Kiosques',Icon:Store},{id:'billing',name:'Abonnement',Icon:Wallet}] as const
+export type OrgTab='overview'|'roles'|'team'|'kiosks'|'billing'|'wallets'
+const tabs=[{id:'overview',name:'Accueil',Icon:LayoutDashboard},{id:'roles',name:'Rôles',Icon:ShieldCheck},{id:'team',name:'Équipe',Icon:UsersRound},{id:'kiosks',name:'Kiosques',Icon:Store},{id:'wallets',name:'Comptes',Icon:Wallet},{id:'billing',name:'Abonnement',Icon:Wallet}] as const
 const status={active:{label:'Abonnement actif',Icon:CheckCircle2,tone:'good'},trial:{label:'Essai gratuit',Icon:Gift,tone:'good'},pending:{label:'Abonnement en attente',Icon:Clock3,tone:'waiting'},expired:{label:'Abonnement expiré',Icon:AlertCircle,tone:'danger'},blocked:{label:'Accès bloqué',Icon:LockKeyhole,tone:'danger'}} as const
 const formatDate=(value:string)=>new Date(value).toLocaleDateString('fr-FR',{timeZone:'Africa/Bamako'})
 type NavProps={org:Organization;onNavigate:(tab:OrgTab)=>void;disabled:boolean}
-function available(org:Organization,id:OrgTab){return id==='billing'?org.founder:id==='kiosks'?org.permissions.includes('kiosks.read'):id==='roles'||id==='team'?org.founder||org.permissions.includes('team.read'):true}
+function available(org:Organization,id:OrgTab){return id==='wallets'?org.founder&&org.permissions.includes('cash.read')&&['active','trial'].includes(org.access):id==='billing'?org.founder:id==='kiosks'?org.permissions.includes('kiosks.read'):id==='roles'||id==='team'?org.founder||org.permissions.includes('team.read'):true}
 export function OrganizationNavigation({org,tab,onNavigate,disabled}:NavProps&{tab:OrgTab}){
  const visible=tabs.filter(t=>available(org,t.id))
  if(visible.length===1)return null

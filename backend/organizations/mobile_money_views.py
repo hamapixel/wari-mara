@@ -42,6 +42,10 @@ def filtered(request,qs,allow_kiosk=False):
     if status=="inactive":qs=qs.filter(Q(active=False)|Q(kiosk__active=False))
     if allow_kiosk and request.GET.get("kiosk"):
         qs=qs.filter(kiosk_id=UUID(request.GET["kiosk"]))
+    if allow_kiosk and request.GET.get("kiosk_reference"):
+        ref=request.GET["kiosk_reference"].strip().upper().removeprefix("K-")
+        if len(ref)>9:raise ValueError()
+        qs=qs.filter(kiosk__number=int(ref)) if ref.isascii() and ref.isdigit() else qs.none()
     if q:
         match=Q(phone__icontains=q)|Q(kiosk__name__icontains=q)
         parts=q.upper().split("-")
@@ -50,11 +54,14 @@ def filtered(request,qs,allow_kiosk=False):
         qs=qs.filter(match)
     return qs
 
+def safe_amount(n):
+    return str(n) if n>9007199254740991 else n
+
 def totals(qs):
     s=qs.aggregate(total_initial=Sum("initial_balance"),active_initial=Sum("initial_balance",filter=Q(active=True,kiosk__active=True)),active_count=Count("pk",filter=Q(active=True,kiosk__active=True)),account_count=Count("pk"))
     total=s["total_initial"] or 0
     active=s["active_initial"] or 0
-    return {"total_initial":total,"active_initial":active,"inactive_initial":total-active,"active_count":s["active_count"],"account_count":s["account_count"]}
+    return {"total_initial":safe_amount(total),"active_initial":safe_amount(active),"inactive_initial":safe_amount(total-active),"active_count":s["active_count"],"account_count":s["account_count"]}
 
 def directory(request,qs,can_create,global_view=False):
     qs=qs.select_related("kiosk")
@@ -64,7 +71,7 @@ def directory(request,qs,can_create,global_view=False):
     groups=qs.values("operator").annotate(amount=Sum("initial_balance",filter=Q(active=True,kiosk__active=True)),count=Count("pk"))
     return JsonResponse({**result,**meta,"accounts":[account_data(row) for row in p.object_list],
         "can_create":can_create,"operators":[{"id":v,"name":l} for v,l in MobileMoneyAccount.Operator.choices],
-        "by_operator":[{"operator":g["operator"],"amount":g["amount"] or 0,"count":g["count"]} for g in groups]})
+        "by_operator":[{"operator":g["operator"],"amount":safe_amount(g["amount"] or 0),"count":g["count"]} for g in groups]})
 
 @endpoint("GET",scoped=True,permission="kiosks.read")
 def index(request,data,org,member,kiosk_id):
