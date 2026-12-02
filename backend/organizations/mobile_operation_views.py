@@ -1,3 +1,4 @@
+import re
 from uuid import UUID
 from django.core.exceptions import PermissionDenied
 from django.db.models import Max
@@ -52,6 +53,7 @@ def post_operation(request,data,org,member,kiosk_id,kind,permission,operation_id
         amount=data.get("amount")
         cash_delta,electronic_delta=deltas(kind,amount)
         operator_reference=field(data,"operator_reference",100).upper()
+        if not re.fullmatch(r"[A-Z0-9][A-Z0-9 ._:/+-]{0,99}",operator_reference):return error("Référence opérateur invalide.")
         reason=note(data,required=kind=="commission")
         if account and MobileOperation.objects.filter(account=account,operator_reference=operator_reference).exists():
             return error("Référence opérateur déjà enregistrée.",409)

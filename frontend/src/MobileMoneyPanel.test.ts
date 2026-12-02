@@ -18,3 +18,5 @@ describe('Gestion multi-comptes',()=>{
 })
 
 it.each([['orange','orange-money.png'],['moov','moov-money.png'],['wave','wave.png']] as const)('charge le fichier local de %s', (operator,file)=>{const html=renderToStaticMarkup(createElement(OperatorLogo,{operator}));expect(html).toContain('/operators/'+file);expect(html).not.toContain('https://')})
+
+it('distingue le solde courant déclaré du montant de départ verrouillé',()=>{const html=renderToStaticMarkup(createElement(OperatorCard,{operator:'orange',account:{id:'uuid',operator:'orange',name:'Orange Money',phone:'+22370000000',initial_balance:100000,current_balance:75000,initial_locked:true,created_at:'2026-12-02'},canCreate:false,onCreate:()=>{}}));expect(html).toContain('Solde électronique courant déclaré');expect(html).toContain(formatMoney(75000));expect(html).toContain(formatMoney(100000));expect(html).toContain('Verrouillé')})
