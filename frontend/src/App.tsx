@@ -7,7 +7,7 @@ const operators = [
   {name:'Wave', initials:'W', amount:50000, style:'wave'}
 ]
 const navigation = [{name:'Accueil',icon:Home},{name:'Opérations',icon:ArrowLeftRight},{name:'Caisse',icon:Wallet},{name:'Rapports',icon:ChartNoAxesColumn},{name:'Profil',icon:UserRound}]
-export function App() {
+export function App({onExitDemo}: {onExitDemo?: () => void} = {}) {
   const [dark,setDark]=useState(false)
   const [notice,setNotice]=useState(false)
   const [online,setOnline]=useState(navigator.onLine)
@@ -30,7 +30,7 @@ export function App() {
     </header>
     <nav className="nav" aria-label="Navigation principale">{navigation.map(({name,icon:Icon})=><button key={name} onClick={()=>setTab(name)} aria-current={tab===name?'page':undefined}><Icon size={21}/><span>{name}</span></button>)}</nav>
     <main>
-      <div className="demo"><Info size={17}/><span>Aperçu P01 · données fictives · aucune opération réelle</span></div>
+      <div className="demo"><Info size={17}/><span>Mode démo · données fictives · aucune opération réelle</span>{onExitDemo && <button className="link demo-exit" onClick={onExitDemo}>Quitter la démo <ChevronRight size={16}/></button>}</div>
       {!online&&<div className="demo"><WifiOff size={18}/> Hors connexion — synchronisation prévue en P19–P20</div>}
       {notice&&<section className="panel notifications" aria-label="Notifications de démonstration"><div className="section-heading"><h2>Notifications</h2><button className="close" aria-label="Fermer les notifications" onClick={()=>setNotice(false)}><X size={20}/></button></div><div className="notification"><CheckCircle2 size={24}/><div><strong>Bienvenue sur WariMara</strong><p>Votre espace de démonstration est prêt.</p><small>À l'instant · exemple</small></div></div><div className="notification warning"><AlertTriangle size={23}/><div><strong>Exemple d’alerte de liquidité</strong><p>Un compte peut nécessiter un réapprovisionnement.</p><small>Notification fictive</small></div></div></section>}
       {tab==='Accueil'?<>
