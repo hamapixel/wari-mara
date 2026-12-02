@@ -41,5 +41,5 @@ def admin_session(request):
         return False
     state = security_state(request.user)
     issued = request.session.get("platform_issued")
-    return bool(state and state.totp_nonce and request.session.get("platform_nonce")==state.totp_nonce
+    return bool(request.session.get("portal_realm")=="platform" and state and state.totp_nonce and request.session.get("platform_nonce")==state.totp_nonce
                 and type(issued) is int and 0<=int(time.time())-issued<1800)

@@ -1,8 +1,8 @@
 # P04 — Superadministrateur (premier lot)
 
-Portail /admin/ séparé visuellement et API /api/v1/platform/. Session Django partagée au niveau cookie avec le portail client : une seule identité active par navigateur; fermer la session client avant connexion admin. Les comptes clients ne peuvent pas accéder aux données plateforme et les comptes staff ne peuvent pas accéder aux API client.
+Portail /admin/ séparé visuellement et API /api/v1/platform/. Cookies session/CSRF plateforme distincts, limités à /api/v1/platform/. Le marqueur serveur interdit la réutilisation d'une session dans l'autre portail. Les anciennes sessions admin doivent être reconnectées. Les comptes clients ne peuvent pas accéder aux données plateforme et les comptes staff ne peuvent pas accéder aux API client.
 
-Premier lot en lecture seule : indicateurs réels, annuaires clients/organisations paginés (10/page), journal de sécurité (connexions et consultations). Les comptes autorisés à se connecter ne sont pas des abonnés actifs. Aucune activation, aucun paiement, aucune suspension/modification de client dans ce lot. Les actions sensibles, notifications, paramètres et gestion administrative des vérifications restent à développer avant clôture P04/P05.
+Premier lot : indicateurs réels, annuaires clients/organisations paginés (10/page), journal de sécurité (connexions et consultations). Les comptes autorisés à se connecter ne sont pas des abonnés actifs. Fiches clients et organisations, suspension/réactivation du compte client avec motif obligatoire et journal. Les sessions précédentes sont invalidées même après réactivation. Aucun paiement ni activation d'abonnement. Notifications, paramètres et vérifications administratives restent à compléter.
 
 ## Provisionnement local
 

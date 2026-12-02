@@ -1,4 +1,5 @@
 import time
+import secrets
 from functools import wraps
 from django.contrib.auth import authenticate, login, logout
 from django.core.paginator import Paginator
@@ -18,8 +19,8 @@ from organizations.models import Organization
 from .models import PlatformEvent
 from .security import configured, allowed_user, admin_session, match_step
 
-def event(action, actor=None):
-    PlatformEvent.objects.create(action=action,actor=actor)
+def event(action, actor=None, target=None, reason=""):
+    PlatformEvent.objects.create(action=action,actor=actor,target=target,reason=reason)
 
 def actor_data(user):
     return {"name":user.get_full_name() or "Superadministrateur"}
@@ -31,7 +32,7 @@ def session(request):
     if request.user.is_authenticated and (request.user.is_staff or request.user.is_superuser) and not valid:
         logout(request)
     return JsonResponse({"admin":actor_data(request.user) if valid else None,
-                         "occupied":request.user.is_authenticated and not valid,
+                         
                          "configured":configured(),"csrf_token":get_token(request)})
 
 @never_cache
@@ -62,7 +63,7 @@ def sign_in(request):
     with transaction.atomic():
         locked=User.objects.select_for_update().get(pk=user.pk)
         state=security_state(locked)
-        if not allowed_user(locked) or locked.password!=user.password or not state or not state.totp_nonce:
+        if not allowed_user(locked) or locked.password!=user.password or locked.session_generation!=user.session_generation or not state or not state.totp_nonce:
             event("login.denied")
             return error("Identifiants ou code de sécurité invalides.",401)
         step=match_step(locked.pk,state.totp_nonce,otp,state.last_totp_step)
@@ -72,6 +73,7 @@ def sign_in(request):
         state.last_totp_step=step
         state.save(update_fields=["last_totp_step"])
         login(request,locked,backend="django.contrib.auth.backends.ModelBackend")
+        request.session["portal_realm"]="platform"
         request.session["platform_nonce"]=state.totp_nonce
         request.session["platform_issued"]=int(time.time())
         request.session.set_expiry(1800)
@@ -82,10 +84,10 @@ def protected(fn):
     @never_cache
     @require_GET
     @wraps(fn)
-    def wrapped(request):
+    def wrapped(request, *args, **kwargs):
         if not admin_session(request):
             return error("Session administrateur requise.",403)
-        return fn(request)
+        return fn(request, *args, **kwargs)
     return wrapped
 
 @never_cache
@@ -97,6 +99,13 @@ def sign_out(request):
     event("logout",request.user)
     logout(request)
     return JsonResponse({"admin":None,"csrf_token":get_token(request)})
+
+def serialize_customer(p):
+    u=p.user
+    state=getattr(u,"security",None)
+    return {"id":str(u.pk),"name":u.get_full_name(),"phone":u.username,"activity":p.activity_name,
+            "kind":p.kind,"verified":bool(state and state.verified_phone==u.username),
+            "mfa":bool(state and state.totp_nonce),"enabled":u.is_active,"date":p.created_at.isoformat()}
 
 def customers():
     return AccountProfile.objects.filter(user__is_staff=False,user__is_superuser=False)
@@ -130,14 +139,8 @@ def customer_list(request):
     qs=customers().select_related("user","user__security").order_by("-created_at","id")
     if q:
         qs=qs.annotate(full_name=Concat("user__first_name",Value(" "),"user__last_name")).filter(Q(full_name__icontains=q)|Q(activity_name__icontains=q)|Q(user__username__icontains=q.replace(" ","")))
-    def serialize(p):
-        u=p.user
-        state=getattr(u,"security",None)
-        return {"id":str(u.pk),"name":u.get_full_name(),"phone":u.username,"activity":p.activity_name,
-                "kind":p.kind,"verified":bool(state and state.verified_phone==u.username),
-                "mfa":bool(state and state.totp_nonce),"enabled":u.is_active,"date":p.created_at.isoformat()}
     event("customers.read",request.user)
-    return paginate(request,qs,serialize)
+    return paginate(request,qs,serialize_customer)
 
 @protected
 def organization_list(request):
@@ -158,4 +161,64 @@ def audit(request):
     qs=PlatformEvent.objects.select_related("actor")
     if q:
         qs=qs.filter(action__icontains=q)
-    return paginate(request,qs,lambda e:{"id":str(e.pk),"action":e.action,"actor":e.actor.get_full_name() if e.actor else None,"date":e.created_at.isoformat()})
+    return paginate(request,qs,lambda e:{"id":str(e.pk),"action":e.action,"actor":e.actor.get_full_name() if e.actor else None,"date":e.created_at.isoformat(),"target":str(e.target) if e.target else None,"reason":e.reason})
+
+@protected
+def customer_detail(request,user_id):
+    p=customers().select_related("user","user__security").filter(user_id=user_id).first()
+    if not p:
+        return error("Client introuvable.",404)
+    u=p.user
+    state=getattr(u,"security",None)
+    event("customer.detail",request.user,u.pk)
+    return JsonResponse({"customer":serialize_customer(p),"email":u.email,
+        "email_verified":bool(state and u.email and state.verified_email==u.email),
+        "organizations":u.memberships.filter(active=True).count(),
+        "events":[{"action":e.action,"reason":e.reason,"date":e.created_at.isoformat()} for e in PlatformEvent.objects.filter(target=u.pk,action__in=["customer.suspended","customer.reactivated"])[:10]]})
+
+@protected
+def organization_detail(request,org_id):
+    o=Organization.objects.select_related("founder","founder__security").filter(pk=org_id).first()
+    if not o:
+        return error("Organisation introuvable.",404)
+    event("organization.detail",request.user,o.pk)
+    state=getattr(o.founder,"security",None)
+    return JsonResponse({"id":str(o.pk),"name":o.name,"kind":o.kind,"founder":o.founder.get_full_name(),
+        "phone":o.founder.username,"verified":bool(state and state.verified_phone==o.founder.username),
+        "founder_enabled":o.founder.is_active,"members":o.memberships.filter(active=True).count(),
+        "roles":o.roles.count(),"access":"pending","date":o.created_at.isoformat()})
+
+@never_cache
+@csrf_protect
+@require_POST
+def customer_status(request,user_id):
+    if not admin_session(request):
+        return error("Session administrateur requise.",403)
+    limited=rate_response(request,"platform-status",str(request.user.pk))
+    if limited is not None:
+        return limited
+    try:
+        data=payload(request)
+        enabled=data.get("enabled")
+        reason=field(data,"reason",240)
+        if type(enabled) is not bool:
+            raise ValueError()
+    except (ValueError,TypeError):
+        return error("Statut et motif obligatoires.")
+    with transaction.atomic():
+        # Same lock order as login, factor rotation and account security actions.
+        actor=User.objects.select_for_update().get(pk=request.user.pk)
+        if actor.password!=request.user.password or actor.session_generation!=request.user.session_generation:
+            return error("Reconnectez-vous.",403)
+        request.user=actor
+        if not admin_session(request):
+            return error("Session administrateur requise.",403)
+        target=User.objects.select_for_update().filter(pk=user_id,is_staff=False,is_superuser=False,account_profile__isnull=False).first()
+        if not target:
+            return error("Client introuvable.",404)
+        if target.is_active!=enabled:
+            target.is_active=enabled
+            target.session_generation=secrets.token_hex(32)
+            target.save(update_fields=["is_active","session_generation"])
+            event("customer.reactivated" if enabled else "customer.suspended",actor,target.pk,reason)
+        return JsonResponse({"ok":True,"enabled":target.is_active})

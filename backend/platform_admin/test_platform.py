@@ -33,7 +33,7 @@ def test_anonymous_and_customer_denied(client):
     assert client.get(BASE+"customers/").status_code==403
     assert client.get(BASE+"organizations/").status_code==403
     assert client.get(BASE+"audit/").status_code==403
-    assert client.get(BASE+"session/").json()["occupied"]
+    assert client.get(BASE+"session/").json()["admin"] is None
     post(client,"logout",{})
     assert client.post(BASE+"login/",{"phone":DATA["phone"],"password":DATA["password"],"otp":"123456"},content_type="application/json").status_code==401
 
@@ -53,7 +53,8 @@ def test_admin_requires_factor_and_rejects_replay(client):
 def test_expired_or_revoked_admin(client):
     u=provision()
     assert login(client,u).status_code==200
-    s=client.session
+    from django.contrib.sessions.backends.db import SessionStore
+    s=SessionStore(session_key=client.cookies["warimara_platform_session"].value)
     s["platform_issued"]=int(time.time())-1801
     s.save()
     assert client.get(BASE+"dashboard/").status_code==403
@@ -119,3 +120,77 @@ def test_rotate_platform_factor_invalidates_existing_session(client):
     with patch("platform_admin.security.time.time",return_value=(step+1)*30):
         assert login(client,u,step+1).status_code==401
         assert login(client,u,step+1,otp=code_at(u.pk,new_nonce,step+1)).status_code==200
+
+
+def test_independent_portal_sessions_and_csrf(client):
+    from django.test import Client
+    from django.conf import settings
+    browser=Client(enforce_csrf_checks=True)
+    customer_csrf=browser.get("/api/v1/auth/session/").json()["csrf_token"]
+    assert browser.post("/api/v1/auth/register/",DATA,content_type="application/json",HTTP_X_CSRFTOKEN=customer_csrf).status_code==201
+    customer_session=browser.cookies[settings.SESSION_COOKIE_NAME].value
+    customer_csrf=browser.get("/api/v1/auth/session/").json()["csrf_token"]
+    admin_csrf=browser.get(BASE+"session/").json()["csrf_token"]
+    assert browser.cookies["warimara_platform_csrf"]["path"]==BASE
+    u=provision()
+    data={"phone":u.username,"password":PASSWORD,"otp":code_at(u.pk,"b"*64,int(time.time())//30)}
+    assert browser.post(BASE+"login/",data,content_type="application/json",HTTP_X_CSRFTOKEN=customer_csrf).status_code==403
+    assert browser.post(BASE+"login/",data,content_type="application/json",HTTP_X_CSRFTOKEN=admin_csrf).status_code==200
+    assert browser.cookies[settings.SESSION_COOKIE_NAME].value==customer_session
+    assert browser.cookies["warimara_platform_session"]["path"]==BASE
+    assert browser.cookies["warimara_platform_session"]["httponly"]
+    assert browser.get("/api/v1/auth/session/").json()["user"] is not None
+    assert browser.get(BASE+"dashboard/").status_code==200
+    admin_csrf=browser.get(BASE+"session/").json()["csrf_token"]
+    assert browser.post("/api/v1/auth/logout/",{},content_type="application/json",HTTP_X_CSRFTOKEN=admin_csrf).status_code==403
+    assert browser.post(BASE+"logout/",{},content_type="application/json",HTTP_X_CSRFTOKEN=admin_csrf).status_code==200
+    assert browser.get("/api/v1/auth/session/").json()["user"] is not None
+
+def test_customer_logout_does_not_end_platform_session(client):
+    assert post(client,"register",DATA).status_code==201
+    u=provision()
+    assert login(client,u).status_code==200
+    assert post(client,"logout",{}).status_code==200
+    assert client.get(BASE+"dashboard/").status_code==200
+
+def test_copied_session_cookie_cannot_cross_realms(client):
+    from django.conf import settings
+    assert post(client,"register",DATA).status_code==201
+    customer_key=client.cookies[settings.SESSION_COOKIE_NAME].value
+    u=provision()
+    assert login(client,u).status_code==200
+    platform_key=client.cookies["warimara_platform_session"].value
+    fake=Client()
+    fake.cookies["warimara_platform_session"]=customer_key
+    assert fake.get(BASE+"dashboard/").status_code==403
+    fake=Client()
+    fake.cookies[settings.SESSION_COOKIE_NAME]=platform_key
+    assert fake.get("/api/v1/auth/session/").json()["user"] is None
+    assert client.get(BASE+"dashboard/").status_code==200
+    assert client.get("/api/v1/auth/session/").json()["user"] is not None
+
+def test_customer_status_and_permanent_old_session_revocation(client):
+    from django.conf import settings
+    from organizations.models import Organization
+    customer=Client()
+    assert post(customer,"register",DATA).status_code==201
+    uid=customer.get("/api/v1/auth/session/").json()["user"]["id"]
+    old_key=customer.cookies[settings.SESSION_COOKIE_NAME].value
+    org=Organization.objects.get(founder_id=uid)
+    path=BASE+f"customers/{uid}/status/"
+    assert customer.post(path,{"enabled":False,"reason":"Test"},content_type="application/json").status_code==403
+    u=provision()
+    assert login(client,u).status_code==200
+    assert client.get(BASE+f"customers/{uid}/").status_code==200
+    assert client.get(BASE+f"organizations/{org.pk}/").json()["members"]==1
+    assert client.post(path,{"enabled":False},content_type="application/json").status_code==400
+    assert client.post(BASE+f"customers/{u.pk}/status/",{"enabled":False,"reason":"Test"},content_type="application/json").status_code==404
+    assert client.post(path,{"enabled":False,"reason":"Contrôle"},content_type="application/json").status_code==200
+    assert not User.objects.get(pk=uid).is_active
+    assert client.post(path,{"enabled":True,"reason":"Contrôle terminé"},content_type="application/json").status_code==200
+    assert User.objects.get(pk=uid).is_active
+    replay=Client()
+    replay.cookies[settings.SESSION_COOKIE_NAME]=old_key
+    assert replay.get("/api/v1/auth/session/").json()["user"] is None
+    assert PlatformEvent.objects.filter(target=uid,action="customer.suspended",reason="Contrôle").exists()
+    assert client.get(BASE+f"customers/{uid}/").json()["customer"]["enabled"]

@@ -50,3 +50,19 @@
 @media(min-width:768px){.pa-dashboard-bottom{grid-template-columns:repeat(2,minmax(0,1fr))}.pa-login-art{width:150px}.pa-login-hero>div:last-child{padding-right:140px}.pa-metric small{min-height:2.6em}}
 @media(min-width:1024px){.pa-login-art{position:relative;right:auto;bottom:auto;width:clamp(135px,18vw,235px);margin-bottom:15px}.pa-login-hero>div:last-child{padding-right:0}.pa-hero{min-height:180px;padding:28px}.pa-hero-emblem{width:100px;height:100px;border-radius:28px}.pa-hero-emblem svg{width:60px;height:60px}.pa-nav{background:#fff;padding:20px 12px}.pa-nav button{min-height:53px}.pa-nav button[aria-current]{box-shadow:inset 3px 0 #07966c}.pa-metric{min-height:153px}.pa-row>div:first-child{flex:1}.pa-labels{justify-content:flex-end;max-width:55%}.pa-shell .pa-main{gap:20px}}
 @media(max-width:360px){.pa-login-hero{padding-left:17px}.pa-login-hero>div:last-child{padding-right:80px}.pa-login-art{width:84px}.pa-login-hero h1{font-size:22px}.pa-login-card{padding:17px 14px}.pa-brand small{font-size:9px}.pa-nav button{font-size:10px}.pa-metric{padding:11px}}
+
+/* New detail views inherit the validated platform palette and typography. */
+.pa-detail{display:grid;gap:16px;min-width:0}
+.pa-detail-link{display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:6px 10px;border:1px solid #cce4d8;border-radius:10px;color:#087e5c;background:#f2faf5;font-size:13px;font-weight:550}
+.pa-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+.pa-detail-grid>div{background:#f7fbf9;border:1px solid #e1ebe6;border-radius:12px;padding:12px;min-width:0}
+.pa-detail-grid dt{font-size:12px;color:#526678;margin-bottom:5px}
+.pa-detail-grid dd{margin:0;font-size:14px;font-weight:550;overflow-wrap:anywhere}
+.pa-state{border-radius:8px;padding:6px 10px;font-size:12px;font-weight:550}
+.pa-state.enabled{color:#065c40;background:#e1f4eb}.pa-state.disabled{color:#a61b1b;background:#fde9e9}
+.pa-danger-button{display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid #b42318;border-radius:12px;background:#fff2f2;color:#b42318;min-height:46px;padding:10px 15px;font-size:14px;font-weight:550}
+.pa-confirm{border:1px solid #e1e9e5;border-radius:15px;padding:14px;background:#f8fbf9}
+.pa-confirm textarea{width:100%;border:1px solid #d4e0da;background:#fff;border-radius:12px;padding:11px;font:inherit;font-size:16px;resize:vertical}
+.pa-confirm-actions{display:flex;gap:10px;flex-wrap:wrap}.pa-confirm-actions>button{flex:1;min-width:100px}
+@media(max-width:540px){.pa-detail-grid{gap:8px}.pa-detail-grid>div{padding:10px}.pa-detail-grid dd{font-size:13px}.pa-detail-link{min-height:44px}.pa-detail .pa-hero h2{overflow-wrap:anywhere}.pa-detail .pa-hero>div:first-child{min-width:0}}
+@media(max-width:340px){.pa-detail-grid{grid-template-columns:1fr}}
