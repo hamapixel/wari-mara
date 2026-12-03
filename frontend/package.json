@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "predev": "node scripts/pwa-icons.mjs",
-    "prebuild": "node scripts/pwa-icons.mjs"
+    "prebuild": "node scripts/pwa-icons.mjs",
+    "test:pwa": "node scripts/pwa-icons.mjs && node --test scripts/pwa.test.mjs"
   },
   "dependencies": {
     "react": "^19.1.1",
