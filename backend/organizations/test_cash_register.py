@@ -104,15 +104,17 @@ def test_kiosk_and_tenant_permissions_and_report_export(client):
     assert assign(client,org,k,m,False).status_code==200
     assert b.get(BASE+path(org,k)).status_code==403
 
-def test_old_session_must_close_before_next_day_opening(client):
+def test_open_session_continues_across_midnight_without_forced_closure(client):
     _,org,_=ready(client)
     k=create(client,org,"Principal")
     row=open_row(client,org,k,10000)
     with patch("organizations.cash_views.business_day",return_value=business_day()+timedelta(days=1)):
         assert client.get(BASE+path(org,k)).json()["session"]["stale"]
         assert send(client,path(org,k,"open/"),{"opening_amount":10000}).status_code==409
-        assert mutate(client,org,k,row,"move",direction="in",amount=1,reason="Jour ancien").status_code==409
-        assert mutate(client,org,k,row,"close",counts={"note_10000":1}).status_code==200
+        moved=mutate(client,org,k,row,"move",direction="in",amount=1,reason="Jour suivant")
+        assert moved.status_code==201
+        row=moved.json()["session"]
+        assert mutate(client,org,k,row,"close",counts={"note_10000":1,"coin_1":1}).status_code==200
         assert send(client,path(org,k,"open/"),{"opening_amount":5000}).status_code==400
         new=send(client,path(org,k,"open/"),{"opening_amount":5000,"reason":"Fonds retirés après clôture"})
         assert new.status_code==201,new.content
@@ -256,3 +258,26 @@ def test_concurrent_reopen_only_one_new_session(client):
     assert sorted(result)==[201,409]
     assert CashSession.objects.filter(kiosk=k).count()==2
     assert CashSession.objects.get(kiosk=k,closed_at__isnull=True).session_number==2
+
+
+def test_independent_can_acknowledge_own_discrepancy_without_independent_approval(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    row=open_row(client,org,k,10000)
+    closed=mutate(client,org,k,row,"close",counts={},reason="Manque constaté").json()["session"]
+    assert closed["can_acknowledge"] and not closed["can_approve"]
+    assert mutate(client,org,k,closed,"approve",reason="Auto validation").status_code==403
+    r=mutate(client,org,k,closed,"acknowledge",reason="Écart reconnu personnellement")
+    assert r.status_code==200,r.content
+    assert r.json()["session"]["status"]=="acknowledged"
+    assert r.json()["session"]["self_acknowledged"]
+    assert r.json()["session"]["difference"]==-10000
+
+def test_independent_with_employee_cannot_self_acknowledge(client):
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    b,m=agent(client,org,k,RIGHTS)
+    row=open_row(client,org,k,10000)
+    closed=mutate(client,org,k,row,"close",counts={},reason="Manque constaté").json()["session"]
+    assert not closed["can_acknowledge"]
+    assert mutate(client,org,k,closed,"acknowledge",reason="Auto validation").status_code==403

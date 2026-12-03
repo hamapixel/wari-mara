@@ -16,6 +16,7 @@ urlpatterns = [
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/move/",cash_views.move),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/close/",cash_views.close_cash),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/approve/",cash_views.approve),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/acknowledge/",cash_views.acknowledge),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/report/",cash_views.report),
 
     path("<uuid:org_id>/mobile-money/",mobile_money_views.global_index),

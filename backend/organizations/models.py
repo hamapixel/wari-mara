@@ -161,6 +161,7 @@ class CashSession(models.Model):
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+",null=True,blank=True)
     approved_at = models.DateTimeField(null=True,blank=True)
     approval_note = models.CharField(max_length=300,blank=True)
+    self_acknowledged = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-business_date","-session_number","-opened_at"]
@@ -226,7 +227,7 @@ class MobileOperation(models.Model):
             models.UniqueConstraint(fields=["session","request_id"],name="mobile_tx_request_id"),
             models.UniqueConstraint(fields=["account","operator_reference"],condition=~models.Q(operator_reference=""),name="mobile_tx_operator_reference"),
             models.CheckConstraint(condition=models.Q(number__gt=0,amount__gt=0,amount__lte=999999999999),name="mobile_tx_amount_number"),
-            models.CheckConstraint(condition=models.Q(kind="reversal",reverses__isnull=False,operator_reference="")|(models.Q(kind__in=["deposit","withdrawal","commission"],reverses__isnull=True)&~models.Q(operator_reference="")),name="mobile_tx_kind_reference"),
+            models.CheckConstraint(condition=models.Q(kind="reversal",reverses__isnull=False,operator_reference="")|models.Q(kind__in=["deposit","withdrawal","commission"],reverses__isnull=True),name="mobile_tx_kind_reference"),
             models.CheckConstraint(condition=models.Q(cash_delta=0,cash_entry__isnull=True)|(~models.Q(cash_delta=0)&models.Q(cash_entry__isnull=False)),name="mobile_tx_cash_link"),
             models.CheckConstraint(condition=models.Q(cash_after=models.F("cash_before")+models.F("cash_delta"),electronic_after=models.F("electronic_before")+models.F("electronic_delta")),name="mobile_tx_balance_math"),
         ]

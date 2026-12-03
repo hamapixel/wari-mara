@@ -200,3 +200,17 @@ def test_transactions_after_reopening_keep_unique_references_and_electronic_bala
     assert data["total"]==2 and data["summary"]["cash_net"]=="5000"
     daily=client.get(BASE+path(org,k,"daily-report/"),{"date":row["date"]}).json()["summary"]
     assert daily["first_opening"]==100000 and daily["incoming"]==10000 and daily["outgoing"]==5000 and daily["ending_balance"]==105000
+
+
+def test_optional_reference_keeps_internal_ids_and_duplicate_request_protection(client):
+    org,k,a,row=prepare(client)
+    data=body(a,row,1000,"")
+    del data["operator_reference"]
+    r=send(client,txpath(org,k,"deposit/"),data)
+    assert r.status_code==201,r.content
+    assert r.json()["operation"]["operator_reference"]==""
+    assert send(client,txpath(org,k,"deposit/"),data).status_code==409
+    second=send(client,txpath(org,k,"deposit/"),body(a,session(client,org,k),1000,""))
+    assert second.status_code==201,second.content
+    assert second.json()["operation"]["reference"]!=r.json()["operation"]["reference"]
+    assert MobileOperation.objects.count()==2

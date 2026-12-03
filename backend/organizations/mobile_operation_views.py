@@ -7,7 +7,7 @@ from django.db.models.functions import Cast,Concat,LPad,Replace
 from django.http import JsonResponse
 from accounts.views import error,field
 from .access import is_founder,permissions
-from .cash_views import guard, business_day, totals, name, valid_version, note
+from .cash_views import guard, totals, name, valid_version, note
 from .mobile_ledger import deltas, next_balances, electronic_balance
 from .models import CashSession,CashEntry,MobileMoneyAccount,MobileOperation,OrganizationEvent
 from .kiosk_views import page
@@ -39,8 +39,8 @@ def post_operation(request,data,org,member,kiosk_id,kind,permission,operation_id
     request_id=request_uuid(data,"request_id")
     if MobileOperation.objects.filter(session=session,request_id=request_id).exists():
         return error("Cette demande est déjà enregistrée. Consultez le journal.",409)
-    if session.closed_at or session.business_date!=business_day() or not valid_version(data,session):
-        return error("Caisse clôturée, ancienne ou modifiée. Actualisez.",409)
+    if session.closed_at or not valid_version(data,session):
+        return error("Caisse clôturée ou modifiée. Actualisez.",409)
     original=None
     if kind=="reversal":
         original=MobileOperation.objects.filter(session=session,pk=operation_id).exclude(kind="reversal").first()
@@ -55,10 +55,10 @@ def post_operation(request,data,org,member,kiosk_id,kind,permission,operation_id
         account=MobileMoneyAccount.objects.filter(kiosk=k,pk=request_uuid(data,"account_id"),active=True).first()
         amount=data.get("amount")
         cash_delta,electronic_delta=deltas(kind,amount)
-        operator_reference=field(data,"operator_reference",100).upper()
-        if not re.fullmatch(r"[A-Z0-9][A-Z0-9 ._:/+-]{0,99}",operator_reference):return error("Référence opérateur invalide.")
+        operator_reference=field(data,"operator_reference",100,required=False).upper()
+        if operator_reference and not re.fullmatch(r"[A-Z0-9][A-Z0-9 ._:/+-]{0,99}",operator_reference):return error("Référence opérateur invalide.")
         reason=note(data,required=kind=="commission")
-        if account and MobileOperation.objects.filter(account=account,operator_reference=operator_reference).exists():
+        if account and operator_reference and MobileOperation.objects.filter(account=account,operator_reference=operator_reference).exists():
             return error("Référence opérateur déjà enregistrée.",409)
     if not account:return error("Compte électronique actif introuvable.",404)
     if type(data.get("account_version")) is not int or data["account_version"]!=account.version:
@@ -97,8 +97,8 @@ def filtered(request,k):
     if request.GET.get("account"):qs=qs.filter(account_id=UUID(request.GET["account"]))
     start=request.GET.get("start","")
     end=request.GET.get("end","")
-    if start:qs=qs.filter(session__business_date__gte=date.fromisoformat(start))
-    if end:qs=qs.filter(session__business_date__lte=date.fromisoformat(end))
+    if start:qs=qs.filter(created_at__date__gte=date.fromisoformat(start))
+    if end:qs=qs.filter(created_at__date__lte=date.fromisoformat(end))
     if start and end and date.fromisoformat(start)>date.fromisoformat(end):raise ValueError()
     if q:
         def padded(field):

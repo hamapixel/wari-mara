@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q, Sum, Max
@@ -8,7 +8,7 @@ from accounts.views import error, field
 from .access import is_founder, permissions, privileged, require_financial_access, require_kiosk_access
 from .cash_count import validate_amount, reconcile
 from .kiosk_views import page
-from .models import CashSession, CashEntry, Kiosk, OrganizationEvent
+from .models import CashSession, CashEntry, Kiosk, OrganizationEvent, Membership
 from .views import endpoint
 
 def business_day():
@@ -42,6 +42,9 @@ def totals(row):
 def safe(n):
     return str(int(n)) if abs(n)>9007199254740991 else int(n)
 
+def solo_founder(member):
+    return is_founder(member) and member.organization.kind=="independent" and not Membership.objects.filter(organization=member.organization,active=True).exclude(user_id=member.user_id).exists()
+
 def serialize(row,request,member):
     incoming,outgoing,expected=totals(row)
     rights=permissions(member)
@@ -49,7 +52,7 @@ def serialize(row,request,member):
     operator=own or is_founder(member)
     closed=row.closed_at is not None
     difference=row.counted_close-row.expected_close if closed else None
-    status="open" if not closed else "balanced" if difference==0 else "approved" if row.approved_at else "pending"
+    status="open" if not closed else "balanced" if difference==0 else "acknowledged" if row.self_acknowledged else "approved" if row.approved_at else "pending"
     return {"id":str(row.pk),"reference":row.reference,"date":row.business_date.isoformat(),"session_number":row.session_number,
             "kiosk_name":row.kiosk.name,"kiosk_reference":row.kiosk.reference,
             "opening_amount":row.opening_amount,"opening_note":row.opening_note,
@@ -59,12 +62,13 @@ def serialize(row,request,member):
             "closing_note":row.closing_note,"closed_by":name(row.closed_by),
             "closed_at":row.closed_at.isoformat() if closed else None,
             "approved_by":name(row.approved_by),"approved_at":row.approved_at.isoformat() if row.approved_at else None,
-            "approval_note":row.approval_note,"status":status,"version":row.version,
+            "approval_note":row.approval_note,"self_acknowledged":row.self_acknowledged,"status":status,"version":row.version,
             "stale":not closed and row.business_date!=business_day(),
-            "can_operate":not closed and row.kiosk.active and operator and row.business_date==business_day() and bool({"deposit.create","withdrawal.create","commission.create","transaction.reverse"} & rights),
+            "can_operate":not closed and row.kiosk.active and operator and bool({"deposit.create","withdrawal.create","commission.create","transaction.reverse"} & rights),
             "can_move":not closed and row.kiosk.active and operator and row.business_date==business_day() and "cash.move" in rights,
             "can_close":not closed and row.kiosk.active and operator and "cash.close" in rights,
             "can_approve":status=="pending" and row.kiosk.active and request.user.pk not in (row.opened_by_id,row.closed_by_id) and "reconciliation.approve" in rights,
+            "can_acknowledge":status=="pending" and row.kiosk.active and solo_founder(member) and request.user.pk in (row.opened_by_id,row.closed_by_id),
             "can_report":closed and {"reports.read","reports.export"}.issubset(rights)}
 
 def event(org,request,row,action):
@@ -121,7 +125,7 @@ def move(request,data,org,member,kiosk_id,session_id):
     row=find_session(k,session_id)
     if not row:return error("Caisse introuvable.",404)
     if row.opened_by_id!=request.user.pk and not is_founder(member):return error("Caisse ouverte par un autre agent.",403)
-    if row.closed_at or row.business_date!=business_day() or not valid_version(data,row):return error("Caisse clôturée, ancienne ou modifiée. Actualisez avant de recommencer.",409)
+    if row.closed_at or not valid_version(data,row):return error("Caisse clôturée ou modifiée. Actualisez avant de recommencer.",409)
     amount=validate_amount(data.get("amount"))
     direction=data.get("direction")
     if not amount or direction not in ("in","out"):return error("Mouvement invalide.")
@@ -174,6 +178,25 @@ def approve(request,data,org,member,kiosk_id,session_id):
     event(org,request,row,"cash.approved")
     return JsonResponse({"session":serialize(row,request,member)})
 
+@endpoint("POST",scoped=True,founder=True,strong=True,permission="reconciliation.approve")
+def acknowledge(request,data,org,member,kiosk_id,session_id):
+    try:k=guard(request,org,member,kiosk_id,"reconciliation.approve",True)
+    except PermissionDenied:return error("Reconnaissance non autorisée.",403)
+    row=find_session(k,session_id)
+    if not row:return error("Caisse introuvable.",404)
+    if not solo_founder(member) or request.user.pk not in (row.opened_by_id,row.closed_by_id):
+        return error("Reconnaissance réservée à l’indépendant travaillant seul.",403)
+    if not row.closed_at or row.approved_at or row.counted_close==row.expected_close or not valid_version(data,row):
+        return error("Aucun écart à reconnaître ou caisse modifiée.",409)
+    row.approval_note=note(data)
+    row.approved_by=request.user
+    row.approved_at=timezone.now()
+    row.self_acknowledged=True
+    row.version+=1
+    row.save(update_fields=["approval_note","approved_by","approved_at","self_acknowledged","version"])
+    event(org,request,row,"cash.acknowledged")
+    return JsonResponse({"session":serialize(row,request,member)})
+
 @endpoint("GET",scoped=True,permission="cash.read")
 def history(request,data,org,member,kiosk_id):
     try:k=read_guard(request,org,member,kiosk_id)
@@ -200,8 +223,8 @@ def entries(request,data,org,member,kiosk_id,session_id):
     except PermissionDenied:return error("Accès refusé.",403)
     row=find_session(k,session_id)
     if not row:return error("Caisse introuvable.",404)
-    p,meta=page(request,row.entries.select_related("actor"))
-    return JsonResponse({**meta,"items":[{"id":str(e.pk),"direction":e.direction,"amount":e.amount,"reason":e.reason,"actor":name(e.actor),"date":e.created_at.isoformat()} for e in p.object_list]})
+    p,meta=page(request,row.entries.select_related("actor","mobile_operation"))
+    return JsonResponse({**meta,"items":[{"id":str(e.pk),"direction":e.direction,"source":e.mobile_operation.kind if hasattr(e,"mobile_operation") else "funds","amount":e.amount,"reason":e.reason,"actor":name(e.actor),"date":e.created_at.isoformat()} for e in p.object_list]})
 
 @endpoint("GET",scoped=True,permission="reports.export")
 def report(request,data,org,member,kiosk_id,session_id):
@@ -219,13 +242,17 @@ def daily_report(request,data,org,member,kiosk_id):
     except PermissionDenied:return error("Export non autorisé.",403)
     if "reports.read" not in permissions(member):return error("Export non autorisé.",403)
     day=date.fromisoformat(request.GET.get("date",""))
-    qs=CashSession.objects.filter(kiosk=k,business_date=day).select_related("kiosk","opened_by","closed_by","approved_by").annotate(
-        total_in=Sum("entries__amount",filter=Q(entries__direction="in")),
-        total_out=Sum("entries__amount",filter=Q(entries__direction="out"))).order_by("session_number")
+    start=datetime.combine(day,time.min,tzinfo=ZoneInfo("Africa/Bamako"))
+    end=start+timedelta(days=1)
+    qs=CashSession.objects.filter(kiosk=k,opened_at__lt=end).filter(Q(closed_at__isnull=True)|Q(closed_at__gte=start)).select_related("kiosk","opened_by","closed_by","approved_by").annotate(
+        total_in=Sum("entries__amount",filter=Q(entries__direction="in",entries__created_at__gte=start,entries__created_at__lt=end)),
+        total_out=Sum("entries__amount",filter=Q(entries__direction="out",entries__created_at__gte=start,entries__created_at__lt=end)),
+        prior_in=Sum("entries__amount",filter=Q(entries__direction="in",entries__created_at__lt=start)),
+        prior_out=Sum("entries__amount",filter=Q(entries__direction="out",entries__created_at__lt=start))).order_by("opened_at","pk")
     rows=list(qs[:2001])
     if not rows:return error("Aucune session pour cette journée.",404)
     if len(rows)>2000:return error("Plus de 2 000 sessions : rapport indisponible.",409)
-    first=rows[0].opening_amount
+    first=rows[0].opening_amount+int(rows[0].prior_in or 0)-int(rows[0].prior_out or 0)
     incoming=outgoing=adjustments=discrepancies=0
     pending=0
     previous=None
@@ -233,20 +260,22 @@ def daily_report(request,data,org,member,kiosk_id):
     for row in rows:
         inc=int(row.total_in or 0)
         out=int(row.total_out or 0)
-        expected=row.expected_close if row.closed_at else row.opening_amount+inc-out
-        adjustment=0 if previous is None else row.opening_amount-previous
-        difference=row.counted_close-expected if row.closed_at else None
+        opening=row.opening_amount+int(row.prior_in or 0)-int(row.prior_out or 0)
+        closed_today=bool(row.closed_at and row.closed_at<end)
+        expected=row.expected_close if closed_today else opening+inc-out
+        adjustment=0 if previous is None else opening-previous
+        difference=row.counted_close-expected if closed_today else None
         incoming+=inc
         outgoing+=out
         adjustments+=adjustment
         discrepancies+=difference or 0
         pending+=int(bool(difference and not row.approved_at))
-        previous=row.counted_close if row.closed_at else None
+        previous=row.counted_close if closed_today else None
         details.append({"reference":row.reference,"session_number":row.session_number,"opened_at":row.opened_at.isoformat(),
-            "closed_at":row.closed_at.isoformat() if row.closed_at else None,"opened_by":name(row.opened_by),"closed_by":name(row.closed_by),
-            "opening_amount":row.opening_amount,"opening_adjustment":safe(adjustment),"opening_note":row.opening_note,
-            "incoming":safe(inc),"outgoing":safe(out),"expected":expected,"counted":row.counted_close,"difference":difference,
-            "status":"open" if not row.closed_at else "balanced" if not difference else "approved" if row.approved_at else "pending"})
+            "closed_at":row.closed_at.isoformat() if closed_today else None,"opened_by":name(row.opened_by),"closed_by":name(row.closed_by) if closed_today else None,
+            "opening_amount":opening,"opening_adjustment":safe(adjustment),"opening_note":row.opening_note,
+            "incoming":safe(inc),"outgoing":safe(out),"expected":expected,"counted":row.counted_close if closed_today else None,"difference":difference,
+            "status":"open" if not closed_today else "balanced" if not difference else "acknowledged" if row.self_acknowledged else "approved" if row.approved_at else "pending"})
     last=details[-1]
     return JsonResponse({"organization":org.name,"kiosk":k.name,"kiosk_reference":k.reference,"date":day.isoformat(),
         "sessions":details,"summary":{"session_count":len(rows),"pending_count":pending,"has_open":last["closed_at"] is None,
