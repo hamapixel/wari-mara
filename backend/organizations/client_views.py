@@ -28,10 +28,12 @@ def debts(request,data,org,member,kiosk_id):
         recovered=Coalesce(Sum("debt_payments__amount"),Value(0),output_field=BigIntegerField())).annotate(
         due=F("amount")-F("cash_delta")-F("recovered")).select_related("session__kiosk","account").order_by("-created_at","-pk")
     if q:qs=qs.filter(Q(client_name__icontains=q)|Q(client_phone__icontains=q))
-    if request.GET.get("state","open")=="open":qs=qs.filter(due__gt=0)
+    state=request.GET.get("state","open")
+    if state not in ("open","all"):raise ValueError()
+    if state=="open":qs=qs.filter(due__gt=0)
     total=qs.aggregate(n=Sum("due"))["n"] or 0
     p,meta=page(request,qs)
-    return JsonResponse({**meta,"outstanding":safe(total),"items":[{"id":str(r.pk),"reference":r.reference,"client_name":r.client_name,"client_phone":r.client_phone,"amount":r.amount,"paid":r.cash_delta+r.recovered,"due":r.due,"date":r.created_at.isoformat()} for r in p.object_list]})
+    return JsonResponse({**meta,"outstanding":safe(total),"items":[{"id":str(r.pk),"reference":r.reference,"client_name":r.client_name,"client_phone":r.client_phone,"amount":r.amount,"paid":int(r.cash_delta+r.recovered),"due":int(r.due),"date":r.created_at.isoformat()} for r in p.object_list]})
 
 @endpoint("POST",scoped=True,permission="debt.collect",financial_write=True)
 def pay(request,data,org,member,kiosk_id,operation_id):
@@ -54,7 +56,7 @@ def pay(request,data,org,member,kiosk_id,operation_id):
     session.version+=1
     session.save(update_fields=["version"])
     OrganizationEvent.objects.create(organization=org,actor=request.user,action="debt.paid",target=payment.pk,kiosk_context=k.pk)
-    return JsonResponse({"reference":"DT-"+payment.pk.hex.upper(),"due":due-amount},status=201)
+    return JsonResponse({"reference":"DT-"+payment.pk.hex.upper(),"due":int(due-amount)},status=201)
 
 def supply_item(row,org):
     return {"id":str(row.pk),"reference":row.reference,"organization":org.name,"kiosk":row.kiosk.name,"kiosk_reference":row.kiosk.reference,

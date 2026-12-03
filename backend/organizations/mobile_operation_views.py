@@ -2,15 +2,15 @@ import re
 from datetime import date
 from uuid import UUID
 from django.core.exceptions import PermissionDenied
-from django.db.models import Max,Q,Sum,Count,Case,When,Value,CharField
+from django.db.models import Max,Q,Sum,Count,Case,When,Value,CharField,Exists,OuterRef
 from django.db.models.functions import Cast,Concat,LPad,Replace
 from django.http import JsonResponse
 from accounts.views import error,field
 from .access import is_founder,permissions
 from .cash_views import guard, totals, name, valid_version, note
 from .mobile_ledger import deltas, next_balances, electronic_balance
-from .models import CashSession,CashEntry,MobileMoneyAccount,MobileOperation,OrganizationEvent
-from accounts.views import normalize_phone
+from .models import CashSession,CashEntry,MobileMoneyAccount,MobileOperation,OrganizationEvent,DebtPayment
+from accounts.identity import normalize_phone
 from .kiosk_views import page
 from .views import endpoint
 
@@ -18,7 +18,7 @@ def item(row):
     return {"id":str(row.pk),"reference":row.reference,"account_id":str(row.account_id),
             "account_reference":row.account.reference,"operator":row.account.operator,
             "session_id":str(row.session_id),"kind":row.kind,"amount":row.amount,
-            "client_name":row.client_name,"client_phone":row.client_phone,"paid_amount":row.cash_delta if row.kind=="deposit" else None,"operator_reference":row.operator_reference,"reason":row.reason,"actor":name(row.actor),
+            "client_name":row.client_name,"client_phone":row.client_phone,"paid_amount":row.cash_delta if row.kind=="deposit" else None,"has_debt_payments":bool(getattr(row,"has_debt_payments",False)) if hasattr(row,"has_debt_payments") else row.debt_payments.exists(),"operator_reference":row.operator_reference,"reason":row.reason,"actor":name(row.actor),
             "cash_delta":row.cash_delta,"electronic_delta":row.electronic_delta,
             "cash_before":row.cash_before,"cash_after":row.cash_after,
             "electronic_before":row.electronic_before,"electronic_after":row.electronic_after,
@@ -123,7 +123,7 @@ def filtered(request,k):
             wallet_reference=Concat(Value("MM-K-"),kiosk_number,Value("-"),padded("account__number")),
             actor_name=Concat("actor__first_name",Value(" "),"actor__last_name"))
         qs=qs.filter(Q(tx_reference__icontains=q)|Q(wallet_reference__icontains=q)|Q(operator_reference__icontains=q)|Q(account__phone__icontains=q)|Q(actor_name__icontains=q)|Q(client_name__icontains=q)|Q(client_phone__icontains=q))
-    return qs.select_related("session__kiosk","account__kiosk","actor","reversal__session__kiosk","reverses__session__kiosk")
+    return qs.annotate(has_debt_payments=Exists(DebtPayment.objects.filter(operation_id=OuterRef("pk")))).select_related("session__kiosk","account__kiosk","actor","reversal__session__kiosk","reverses__session__kiosk")
 
 def summary(qs):
     # Gross entries, explicit reversals and signed movements: report period is an accounting period.
