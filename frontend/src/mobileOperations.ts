@@ -16,3 +16,10 @@ export function operationDeltas(kind:Kind,amount:number,original?:Operation|null
 export function previewBalances(kind:Kind,amount:number,cash:number,electronic:number,original?:Operation|null){const [cashDelta,electronicDelta]=operationDeltas(kind,amount,original);const cashAfter=cash+cashDelta,electronicAfter=electronic+electronicDelta;return {cashDelta,electronicDelta,cashAfter,electronicAfter,valid:amount>0&&cashAfter>=0&&electronicAfter>=0&&cashAfter<=999999999999&&electronicAfter<=999999999999}}
 export function normalizeReference(value:string){const normalized=value.trim().toUpperCase();if(normalized&&!/^[A-Z0-9][A-Z0-9 ._:/+\-]{0,99}$/.test(normalized))throw Error('Référence opérateur invalide (100 caractères maximum).');return normalized}
 export function reportFilters(filters:Filters){if(!filters.start||!filters.end||filters.start>filters.end)throw Error('Choisissez une période de rapport valide.');return new URLSearchParams(filters).toString()}
+
+// Present the direction explicitly without changing the signed accounting values.
+export function movementDisplay(value:number|string,asset:'cash'|'electronic',net=false){
+ const n=BigInt(value),amount=(n<0n?-n:n).toString()
+ const label=asset==='cash'?(n>0n?(net?'Espèces : hausse nette':'Espèces reçues'):n<0n?(net?'Espèces : baisse nette':'Espèces remises'):'Espèces : aucun changement'):(n>0n?(net?'Solde électronique : hausse nette':'Solde électronique reçu'):n<0n?(net?'Solde électronique : baisse nette':'Solde électronique utilisé'):'Solde électronique : aucun changement')
+ return {label,amount}
+}
