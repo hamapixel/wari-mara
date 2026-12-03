@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "predev": "node scripts/pwa-icons.mjs",
+    "prebuild": "node scripts/pwa-icons.mjs"
   },
   "dependencies": {
     "react": "^19.1.1",

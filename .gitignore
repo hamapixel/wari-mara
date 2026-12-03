@@ -14,3 +14,7 @@ coverage/
 # Local operator brand assets, pending authorization for redistribution
 /frontend/public/operators/*.png
 /frontend/public/operators/*.download
+
+!.env.production.example
+/frontend/public/pwa-icon-*.png
+/backups/

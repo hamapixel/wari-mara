@@ -1,0 +1,21 @@
+import {useSyncExternalStore,useState,useEffect} from 'react'
+import {Download,WifiOff} from 'lucide-react'
+type InstallPrompt=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>}
+let deferred:InstallPrompt|null=null
+let installed=false
+const listeners=new Set<()=>void>()
+const notify=()=>listeners.forEach(fn=>fn())
+function subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn)}}
+function status(){return installed?'installed':deferred?'available':'manual'}
+export function isStandalone(){return typeof window!=='undefined'&&(window.matchMedia('(display-mode: standalone)').matches||Boolean((navigator as Navigator&{standalone?:boolean}).standalone))}
+if(typeof window!=='undefined'){
+ installed=isStandalone()
+ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferred=event as InstallPrompt;notify()})
+ window.addEventListener('appinstalled',()=>{installed=true;deferred=null;notify()})
+}
+export function InstallApp(){const state=useSyncExternalStore(subscribe,status,()=> 'manual');const [help,setHelp]=useState(false);const [busy,setBusy]=useState(false)
+ if(state==='installed')return null
+ async function install(){const prompt=deferred;if(!prompt){setHelp(v=>!v);return}setBusy(true);try{await prompt.prompt();const choice=await prompt.userChoice;if(choice.outcome==='accepted')installed=true}catch{setHelp(true)}finally{deferred=null;setBusy(false);notify()}}
+ return <div className="pwa-install"><button type="button" className="auth-secondary" disabled={busy} onClick={()=>void install()}><Download size={18}/> Installer WariMara</button>{help&&<p>Sur Android ou ordinateur, ouvrez le menu du navigateur et choisissez Installer l’application. Sur iPhone/iPad dans Safari, choisissez Partager, puis Sur l’écran d’accueil.</p>}</div>}
+export function OfflineNotice(){const [online,setOnline]=useState(()=>typeof navigator==='undefined'||navigator.onLine);useEffect(()=>{const change=()=>setOnline(navigator.onLine);window.addEventListener('online',change);window.addEventListener('offline',change);return()=>{window.removeEventListener('online',change);window.removeEventListener('offline',change)}},[]);return online?null:<div className="pwa-offline" role="status"><WifiOff size={18}/> Hors connexion. Ne saisissez pas de nouvelle opération avant le retour d’Internet.</div>}
+export function registerPwa(){if(typeof navigator!=='undefined'&&'serviceWorker' in navigator&&window.isSecureContext)void navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{/* No offline promise if registration fails. */})}
