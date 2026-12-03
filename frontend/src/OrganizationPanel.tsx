@@ -26,6 +26,7 @@ export function OrganizationPanel({account,onAccountUpdate,onSecurity,onLogout,m
   const [selected,setSelected]=useState('')
   const [detail,setDetail]=useState<Detail|null>(null)
   const [tab,setTab]=useState<Tab>('overview')
+  const workspaceInitialized=useRef('')
   const [loading,setLoading]=useState(true)
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
@@ -77,13 +78,15 @@ export function OrganizationPanel({account,onAccountUpdate,onSecurity,onLogout,m
   function openRole(role:Role|null){setEditRole(role);setRoleName(role?.name||'');setChosen(role?.permissions||[]);setRoleForm(true)}
   function saveRole(e:FormEvent){e.preventDefault();void mutate(selected+'/roles/'+(editRole?editRole.id+'/':''),{name:roleName,permissions:chosen},'Rôle enregistré.',()=>setRoleForm(false))}
   const org=detail?.organization
+  useEffect(()=>{if(!org||workspaceInitialized.current===org.id)return;workspaceInitialized.current=org.id;if(!org.founder&&org.permissions.includes('kiosks.read')&&['active','trial'].includes(org.access))setTab('kiosks')},[org])
+  useEffect(()=>{if(org&&!org.permissions.includes('kiosks.read')&&tab==='kiosks')setTab('overview')},[org,tab])
   const canManage=Boolean(org?.founder&&overview?.strong)
   const canReadTeam=Boolean((overview?.strong||managed)&&org?.permissions.includes('team.read'))
   return <div className={'org-page'+(dark?' org-dark':'')}>
     <WorkspaceHeader employee={managed||org?.founder===false} dark={dark} busy={busy} loading={loading} profileOpen={profileOpen} onTheme={()=>setDark(v=>!v)} onRefresh={()=>{setError('');setRevision(v=>v+1)}} onProfile={()=>{if(lock.current)return;setProfileOpen(v=>!v);window.scrollTo(0,0)}} onLogout={onLogout}/>
     <main className="org-main">
       {profileOpen?<WorkspaceProfile account={account} org={org} onUpdate={onAccountUpdate} onSecurity={onSecurity} onLogout={onLogout} onBack={()=>setProfileOpen(false)}/>:<>
-      <section className="org-intro"><div><p className="org-eyebrow">Espace professionnel</p><h1>{managed||org?.founder===false?'Mon espace de travail':'Mon organisation'}</h1><p>{managed||org?.founder===false?'Retrouvez vos outils et les accès attribués par votre responsable.':'Gérez votre activité, vos points de service et votre équipe.'}</p></div></section>
+      <section className="org-intro"><div><p className="org-eyebrow">Espace professionnel</p><h1>{managed||org?.founder===false?'Mon espace de travail':'Mon organisation'}</h1><p>{managed||org?.founder===false?'Retrouvez votre kiosque et vos opérations quotidiennes.':'Gérez votre activité, vos points de service et votre équipe.'}</p></div></section>
       {error&&<div className="auth-feedback error" role="alert"><CircleAlert size={20}/><span>{error}</span></div>}
       {success&&<div className="auth-feedback success" role="status"><CheckCircle2 size={20}/><span>{success}</span></div>}
       {overview&&<OrganizationChooser organizations={overview.organizations} selected={selected} disabled={busy||loading} onChoose={choose}/>}
@@ -94,6 +97,7 @@ export function OrganizationPanel({account,onAccountUpdate,onSecurity,onLogout,m
         {tab==='kiosks'&&org.permissions.includes('kiosks.read')&&<KioskPanel key={org.id} org={org} canManage={canManage} verified={Boolean(overview?.verified||managed)} onSecurity={onSecurity} revision={revision}/>}
         {tab==='wallets'&&org.founder&&org.permissions.includes('cash.read')&&['active','trial'].includes(org.access)&&<MobileMoneyPanel key={org.id} orgId={org.id} canManage={canManage} revision={revision}/>}
         {tab==='billing'&&org.founder&&<ClientBilling key={org.id} orgId={org.id}/>}
+        {tab==='overview'&&!org.founder&&!org.permissions.includes('kiosks.read')&&<section className="org-card employee-workspace-notice"><ShieldCheck size={24}/><h2>Votre accès au kiosque doit être configuré</h2><p>Demandez à votre responsable de vous attribuer le droit de consulter les kiosques et de vous affecter à votre point de service. Aucun droit ne sera ajouté automatiquement.</p></section>}
         {tab==='overview'&&<OrganizationOverview key={org.id} org={org} detail={detail} catalog={overview?.catalog||{}} verified={Boolean(overview?.verified||managed)} canReadTeam={canReadTeam} revision={revision} eventNames={eventNames} onNavigate={go} disabled={busy}/>}
 
         {tab==='roles'&&<section className="org-card"><div className="org-card-title"><div><h2>Rôles et permissions</h2><p>Attribuez uniquement les droits nécessaires.</p></div>{canManage&&<button className="org-outline" onClick={()=>openRole(null)} disabled={busy}><Plus size={18}/> Nouveau</button>}</div>

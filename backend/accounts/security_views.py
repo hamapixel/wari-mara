@@ -196,7 +196,9 @@ def employee_password(request):
         new=password_field(data)
         if not u.check_password(current):return error("Mot de passe actuel incorrect.",401)
         if new==current:return error("Choisissez un autre mot de passe.")
-        validate_password(new,user=u)
+        from django.contrib.auth.password_validation import get_default_password_validators, MinimumLengthValidator
+        validators=[MinimumLengthValidator(min_length=8) if isinstance(v,MinimumLengthValidator) else v for v in get_default_password_validators()]
+        validate_password(new,user=u,password_validators=validators)
         u.set_password(new)
         u.save(update_fields=["password"])
         p.temporary_until=None

@@ -31,6 +31,7 @@ def request_uuid(data,key):
 def post_operation(request,data,org,member,kiosk_id,kind,permission,operation_id=None):
     try:k=guard(request,org,member,kiosk_id,permission,True)
     except PermissionDenied:return error("Opération non autorisée.",403)
+    if kind!="reversal" and is_founder(member) and org.kind=="owner":return error("Les opérations clients sont réservées au caissier affecté. Consultez le journal.",403)
     if kind=="reversal" and not is_founder(member):return error("Contrepassation réservée au fondateur sécurisé.",403)
     session_id=request_uuid(data,"session_id")
     session=CashSession.objects.filter(kiosk=k,pk=session_id).first()

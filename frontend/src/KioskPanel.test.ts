@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
-import {KioskCard,kioskDetailTabs,resolveKioskTab,KioskDetailNavigation,KioskDetailSection} from './KioskPanel'
+import {KioskCard,kioskDetailTabs,resolveKioskTab,KioskDetailNavigation,KioskDetailSection,directKiosk} from './KioskPanel'
 import type {Organization} from './organizations'
 const kiosk={id:'internal-id',reference:'K-0001',name:'Kiosque principal',location:'Bamako',active:true,employees:2}
 describe('Cartes kiosques',()=>{
@@ -20,3 +20,5 @@ describe('Navigation interne du kiosque',()=>{
  it('rend cinq boutons compacts et accessibles, sans navigation redondante si un seul onglet',()=>{const html=renderToStaticMarkup(createElement(KioskDetailNavigation,{allowed:kioskDetailTabs(owner,kiosk,true),active:'cash',onChange:()=>{}}));expect(html.match(/<button/g)).toHaveLength(5);expect(html).toContain('aria-label="Sections du kiosque"');expect(html).toContain('aria-pressed="true" aria-controls="kiosk-section-cash"');expect(html).toContain('Réglages');expect(renderToStaticMarkup(createElement(KioskDetailNavigation,{allowed:['cash'],active:'cash',onChange:()=>{}}))).toBe('')})
  it('conserve les panneaux déjà visités en masquant leur contenu hors onglet',()=>{const html=renderToStaticMarkup(createElement(KioskDetailSection,{id:'accounts',active:'cash',children:'Formulaire en cours'}));expect(html).toContain('id="kiosk-section-accounts"');expect(html).toContain('hidden=""');expect(html).toContain('Formulaire en cours');expect(renderToStaticMarkup(createElement(KioskDetailSection,{id:'cash',active:'cash',children:'Caisse'}))).not.toContain('hidden=""')})
 })
+
+it('ouvre directement le seul kiosque affecté sans choisir pour un propriétaire ou plusieurs kiosques',()=>{const employee={...owner,founder:false};const rows={items:[kiosk],active:1,closed:0,total:1,page:1,pages:1,limit:null,can_create:false};expect(directKiosk(employee,rows,'','all')).toEqual(kiosk);expect(directKiosk(owner,rows,'','all')).toBeNull();expect(directKiosk(employee,{...rows,total:2,active:2},'','all')).toBeNull();expect(directKiosk(employee,rows,'test','all')).toBeNull();expect(directKiosk({...employee,access:'expired'},rows,'','all')).toBeNull()})

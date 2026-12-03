@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
-import {MobileOperationsPanel,OperationCard,OperationSummary,canReverseOperation} from './MobileOperationsPanel'
+import {MobileOperationsPanel,OperationCard,OperationSummary,canReverseOperation,canRecordClientOperation} from './MobileOperationsPanel'
 import {OperationReportDocument} from './MobileOperationReport'
 import {operationAmount,previewBalances,normalizeReference,reportFilters,emptyFilters,signedMoney,todayBamako} from './mobileOperations'
 import type {Operation,Summary,Report} from './mobileOperations'
@@ -21,5 +21,7 @@ describe('P09 opérations rapides',()=>{
  it('affiche les références et le logo sans exposer les UUID',()=>{const html=renderToStaticMarkup(createElement(OperationCard,{operation,onReverse:()=>{}}));expect(html).toContain('/operators/orange-money.png');expect(html).toContain(operation.reference);expect(html).toContain('OP-123');expect(html).toContain('Contrepasser');expect(html).not.toContain('internal');expect(renderToStaticMarkup(createElement(OperationCard,{operation:{...operation,reversed:true}}))).toContain('Contrepassée')})
  it('préserve les totaux signés de grande taille',()=>{expect(signedMoney('9007199254740993').replace(/\s/g,'')).toBe('+9007199254740993FCFA');expect(renderToStaticMarkup(createElement(OperationSummary,{summary}))).toContain(cashMoney(-25000))})
  it('imprime les lignes exactes du rapport avec les filtres',()=>{const report:Report={organization:'BT Cash',kiosk:'Principal',kiosk_reference:'K-0001',start:'2026-12-01',end:'2026-12-02',filters:{kind:'deposit',operator:'orange',state:'all',q:'OP-123'},summary,items:[operation]};const html=renderToStaticMarkup(createElement(OperationReportDocument,{report}));expect(html).toContain('BT Cash');expect(html).toContain('OP-123');expect(html).toContain(operation.reference);expect(html).toContain('Mouvements nets de la sélection');expect(html).not.toContain('<button');expect(html).not.toContain('internal')})
- it('ne fabrique pas de solde avant chargement',()=>{const html=renderToStaticMarkup(createElement(MobileOperationsPanel,{org,kiosk:{id:'k',reference:'K-0001',name:'Principal',location:'Bamako',active:true},revision:0,onChanged:()=>{}}));expect(html).toContain('Chargement des soldes');expect(html).not.toContain('FCFA');expect(html).toContain('Dépôt')})
+ it('ne fabrique pas de solde avant chargement',()=>{const html=renderToStaticMarkup(createElement(MobileOperationsPanel,{org,kiosk:{id:'k',reference:'K-0001',name:'Principal',location:'Bamako',active:true},revision:0,onChanged:()=>{}}));expect(html).toContain('Chargement des soldes');expect(html).not.toContain('FCFA');expect(html).not.toContain('Recevoir des espèces')})
 })
+
+it('réserve les opérations clients au caissier et à l’indépendant',()=>{expect(canRecordClientOperation(org)).toBe(false);expect(canRecordClientOperation({...org,kind:'independent'})).toBe(true);expect(canRecordClientOperation({...org,founder:false})).toBe(true)})

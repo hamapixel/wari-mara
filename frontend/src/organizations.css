@@ -240,3 +240,5 @@
  .cash-print-toolbar>*{min-width:0;max-width:100%}
 }
 @media screen and (max-width:360px){.org-page .org-main{padding-left:10px;padding-right:10px}.org-employee-facts{grid-template-columns:minmax(0,1fr)}.org-header{gap:5px;padding-left:8px;padding-right:8px}.org-header button{width:36px;height:40px;flex-shrink:0}.org-header strong{font-size:17px}.org-header small{font-size:10px}}
+
+.employee-workspace-notice{display:grid;gap:8px;min-width:0}.employee-workspace-notice svg{color:#087e5c}.employee-workspace-notice p{overflow-wrap:anywhere}.org-dark .employee-workspace-notice svg{color:#9ce4c4}

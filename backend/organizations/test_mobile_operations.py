@@ -244,3 +244,21 @@ def test_operations_after_midnight_use_actual_date_and_distinguish_manual_funds(
         data=client.get(BASE+txpath(org,k),params).json()
         assert data["total"]==1 and data["items"][0]["kind"]==kind
         assert client.get(BASE+txpath(org,k,"report/"),params).json()["summary"]["count"]==1
+
+
+def test_owner_cannot_record_client_operations_but_assigned_cashier_can(client):
+    org,k,a,row=prepare(client)
+    org.kind="owner"
+    org.save(update_fields=["kind"])
+    for kind in ("deposit","withdrawal","commission"):
+        assert send(client,txpath(org,k,kind+"/"),body(a,row,1000,"OWNER-"+kind,reason="Test propriétaire")).status_code==403
+    assert MobileOperation.objects.count()==0
+    assert client.get(BASE+txpath(org,k)).status_code==200
+    assert mutate(client,org,k,row,"close",counts={"note_10000":10}).status_code==200
+    employee,_=agent(client,org,k,RIGHTS+["deposit.create","withdrawal.create"])
+    opened=open_row(employee,org,k,100000)
+    r=send(employee,txpath(org,k,"deposit/"),body(a,opened,1000,"EMP-1"))
+    assert r.status_code==201,r.content
+    r=send(employee,txpath(org,k,"withdrawal/"),body(a,session(employee,org,k),500,"EMP-2"))
+    assert r.status_code==201,r.content
+    assert client.get(BASE+txpath(org,k)).json()["total"]==2
