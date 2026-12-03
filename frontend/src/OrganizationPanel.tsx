@@ -9,6 +9,7 @@ import type { Credentials } from './ManagedEmployee'
 import './organizations.css'
 import { ClientBilling } from './ClientBilling'
 import { KioskPanel } from './KioskPanel'
+import { ClientDirectory } from './ClientDirectory'
 import { MobileMoneyPanel } from './MobileMoneyPanel'
 import { OrganizationOverview, OrganizationHero, SubscriptionNotice, OrganizationNavigation } from './OrganizationOverview'
 import type { OrgTab } from './OrganizationOverview'
@@ -98,6 +99,7 @@ export function OrganizationPanel({account,onAccountUpdate,onSecurity,onLogout,m
         {tab==='wallets'&&org.founder&&org.permissions.includes('cash.read')&&['active','trial'].includes(org.access)&&<MobileMoneyPanel key={org.id} orgId={org.id} canManage={canManage} revision={revision}/>}
         {tab==='billing'&&org.founder&&<ClientBilling key={org.id} orgId={org.id}/>}
         {tab==='overview'&&!org.founder&&!org.permissions.includes('kiosks.read')&&<section className="org-card employee-workspace-notice"><ShieldCheck size={24}/><h2>Votre accès au kiosque doit être configuré</h2><p>Demandez à votre responsable de vous attribuer le droit de consulter les kiosques et de vous affecter à votre point de service. Aucun droit ne sera ajouté automatiquement.</p></section>}
+        {tab==='overview'&&canManage&&['active','trial'].includes(org.access)&&org.permissions.includes('reports.read')&&<ClientDirectory key={org.id+'-clients'} org={org} revision={revision}/>}
         {tab==='overview'&&<OrganizationOverview key={org.id} org={org} detail={detail} catalog={overview?.catalog||{}} verified={Boolean(overview?.verified||managed)} canReadTeam={canReadTeam} revision={revision} eventNames={eventNames} onNavigate={go} disabled={busy}/>}
 
         {tab==='roles'&&<section className="org-card"><div className="org-card-title"><div><h2>Rôles et permissions</h2><p>Attribuez uniquement les droits nécessaires.</p></div>{canManage&&<button className="org-outline" onClick={()=>openRole(null)} disabled={busy}><Plus size={18}/> Nouveau</button>}</div>
