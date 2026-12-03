@@ -122,3 +122,77 @@ def test_withdrawal_identifies_customer_without_creating_debt(client):
     assert r.json()["operation"]["client_name"]=="Awa"
     assert electronic_balance(a)==110000 and session(client,org,k)["expected"]==90000
     assert client.get(BASE+base(org,k)+"debts/").json()["total"]==0
+
+
+def test_client_directory_groups_phone_and_owner_report_counts_each_credit_once(client):
+    org,k,a,row=prepare(client)
+    op=credit(client,org,k,a,row)
+    row=session(client,org,k)
+    r=send(client,txpath(org,k,"deposit/"),body(a,row,20000,"CREDIT-2",client_name="Moussa",client_phone="70123458",paid_amount=10000))
+    assert r.status_code==201,r.content
+    root=base(org,k)
+    row=session(client,org,k)
+    assert send(client,root+"debts/"+op["id"]+"/pay/",{"request_id":str(uuid4()),"session_id":row["id"],"version":row["version"],"amount":1000}).status_code==201
+    r=client.get(BASE+root+"clients/")
+    assert r.status_code==200,r.content
+    assert r.json()["total"]==1 and r.json()["outstanding"]==13000
+    assert r.json()["items"][0]["operations"]==2
+    assert client.get(BASE+root+"clients/history/",{"phone":"+22370123458"}).json()["total"]==2
+    assert client.get(BASE+root+"clients/",{"q":"introuvable"}).json()["total"]==0
+    report=client.get(BASE+str(org.pk)+"/clients/report/")
+    assert report.status_code==200,report.content
+    assert report.json()["outstanding"]==13000 and report.json()["count"]==1
+    other=create(client,org,"Second")
+    b,_=agent(client,org,other,RIGHTS)
+    assert b.get(BASE+str(org.pk)+"/clients/report/").status_code==403
+    assert b.get(BASE+root+"clients/").status_code==403
+
+def test_payment_correction_preserves_closed_session_and_restores_debt(client):
+    org,k,a,row=prepare(client)
+    op=credit(client,org,k,a,row)
+    root=base(org,k)
+    row=session(client,org,k)
+    assert send(client,root+"debts/"+op["id"]+"/pay/",{"request_id":str(uuid4()),"session_id":row["id"],"version":row["version"],"amount":1000}).status_code==201
+    payment=DebtPayment.objects.get()
+    row=session(client,org,k)
+    assert mutate(client,org,k,row,"close",counts={"note_10000":10,"note_5000":1,"note_1000":2}).status_code==200
+    new=open_row(client,org,k,107000)
+    endpoint=root+"debt-payments/"+str(payment.pk)+"/correct/"
+    payload={"session_id":new["id"],"version":new["version"],"reason":"Encaissement erroné"}
+    r=send(client,endpoint,payload)
+    assert r.status_code==201,r.content
+    assert r.json()["due"]==4000
+    assert session(client,org,k)["expected"]==106000
+    assert electronic_balance(a)==90000
+    assert client.get(BASE+root+"debts/").json()["outstanding"]==4000
+    assert client.get(BASE+root+"clients/").json()["outstanding"]==4000
+    assert client.get(BASE+root+"debts/"+op["id"]+"/payments/").json()["items"][0]["corrected"]
+    assert send(client,endpoint,{**payload,"version":session(client,org,k)["version"]}).status_code==409
+    assert CashEntry.objects.count()==3 and DebtPayment.objects.count()==1
+
+def test_supply_cancellation_keeps_audit_and_blocks_receipt(client):
+    _,org,_=ready(client)
+    org.kind="owner"
+    org.save(update_fields=["kind"])
+    k=create(client,org,"Principal")
+    root=base(org,k)+"owner-supplies/"
+    r=send(client,root+"create/",{"request_id":str(uuid4()),"amount":20000})
+    assert r.status_code==201,r.content
+    sid=r.json()["supply"]["id"]
+    b,_=agent(client,org,k,RIGHTS+["funding.receive"])
+    row=open_row(b,org,k,100000)
+    assert send(b,root+sid+"/cancel/",{"reason":"Envoi annulé"}).status_code==403
+    assert send(client,root+sid+"/cancel/",{"reason":"Envoi annulé"}).status_code==200
+    assert b.get(BASE+root).json()["pending"]==0
+    assert b.get(BASE+root).json()["items"][0]["cancelled"]
+    assert send(b,root+sid+"/receive/",{"session_id":row["id"],"version":row["version"]}).status_code==409
+    assert send(client,root+sid+"/cancel/",{"reason":"Envoi annulé"}).status_code==409
+    assert FundingMovement.objects.count()==CashEntry.objects.count()==0
+
+def test_cashier_summary_uses_current_ledger_and_receivables(client):
+    org,k,a,row=prepare(client)
+    credit(client,org,k,a,row)
+    root=base(org,k)
+    r=client.get(BASE+root+"cashier-summary/")
+    assert r.status_code==200,r.content
+    assert r.json()=={"wallets":[{"operator":"orange","balance":90000}],"outstanding":4000,"pending":0}
