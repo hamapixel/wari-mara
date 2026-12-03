@@ -140,3 +140,33 @@ def test_managed_financial_guard_requires_password_assignment_and_subscription(c
 def test_public_registration_cannot_create_managed_account(client):
     assert post(client,"register",{**DATA,"kind":"employee"}).status_code==400
     assert not AccountProfile.objects.exists()
+
+
+def test_employee_phone_login_and_shared_identity_budget(client):
+    _,org,_=ready(client)
+    role=create_role(client,org,["kiosks.read"])
+    k=create(client,org,"Principal")
+    creds=provision(client,org,role,k)
+    from unittest.mock import patch
+    b=Client()
+    with patch("accounts.views.allow_attempt",return_value=True) as rate:
+        r=post(b,"login",{"phone":"70111111","password":creds["temporary_password"],"login_mode":"employee"})
+        assert r.status_code==200,r.content
+        assert r.json()["user"]["employee_login"]==creds["login"]
+        assert rate.call_args.args[-1]==creds["login"]
+    assert r.json()["user"]["must_change_password"]
+
+def test_employee_phone_ambiguity_requires_wm_and_never_authenticates_founder(client):
+    owner,org,_=ready(client)
+    role=create_role(client,org,["kiosks.read"])
+    k=create(client,org,"Principal")
+    creds=provision(client,org,role,k)
+    other=Client()
+    _,org2,_=ready(other,"70222222")
+    role2=create_role(other,org2,["kiosks.read"])
+    k2=create(other,org2,"Principal")
+    provision(other,org2,role2,k2)
+    b=Client()
+    assert post(b,"login",{"phone":"70111111","password":creds["temporary_password"],"login_mode":"employee"}).status_code==401
+    assert post(b,"login",{"phone":owner.username,"password":DATA["password"],"login_mode":"employee"}).status_code==401
+    assert login(b,creds).status_code==200

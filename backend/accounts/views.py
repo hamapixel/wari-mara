@@ -138,13 +138,21 @@ def sign_in(request):
         data = payload(request)
         raw = field(data, "phone", 40).upper()
         phone = raw if re.fullmatch(r"WM-[0-9A-F]{10}",raw) else normalize_phone(raw)
+        mode = data.get("login_mode","legacy")
+        if mode not in ("legacy","employee","founder"):raise ValueError()
         password = password_field(data)
     except (ValueError, TypeError):
         return error("Numéro ou mot de passe invalide.", 400)
-    limited = rate_response(request, "login", phone)
+    # Resolve aliases before throttling so WM and phone share the same account budget.
+    alias = mode=="employee" and not phone.startswith("WM-")
+    candidates = list(AccountProfile.objects.filter(kind="employee",contact_phone=phone).values_list("user__username",flat=True)[:2]) if alias else []
+    ambiguous = alias and len(candidates)!=1
+    identity = candidates[0] if alias and not ambiguous else phone
+    limited = rate_response(request, "login", identity)
     if limited is not None:
         return limited
-    user = authenticate(request, username=phone, password=password)
+    user = authenticate(request, username=("INVALID-EMPLOYEE-ALIAS" if ambiguous else identity), password=password)
+    if ambiguous:return error("Identifiants incorrects. Vous pouvez aussi utiliser votre identifiant WM.",401)
     if user is None or account_data(user) is None:
         return error("Numéro ou mot de passe incorrect.", 401)
     # Recheck password hash under lock to prevent a reset/login race.
@@ -153,6 +161,10 @@ def sign_in(request):
         if not locked.is_active or locked.password != user.password or locked.session_generation != user.session_generation or locked.is_staff or locked.is_superuser:
             return error("Numéro ou mot de passe incorrect.", 401)
         profile=AccountProfile.objects.get(user=locked)
+        if (mode=="employee" and profile.kind!="employee") or (mode=="founder" and profile.kind=="employee"):
+            return error("Numéro ou mot de passe incorrect.",401)
+        if alias and (profile.contact_phone!=phone or AccountProfile.objects.filter(kind="employee",contact_phone=phone).count()!=1):
+            return error("Identifiants incorrects. Utilisez votre identifiant WM.",401)
         if profile.kind=="employee":
             if not locked.memberships.filter(active=True).exists():return error("Accès employé suspendu.",403)
             if profile.temporary_until and profile.temporary_until<=timezone.now():return error("Mot de passe provisoire expiré. Contactez votre responsable.",403)

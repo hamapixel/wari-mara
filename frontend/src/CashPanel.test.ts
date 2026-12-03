@@ -2,9 +2,9 @@ import {describe,it,expect} from 'vitest'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {CashCount,CashSummary,CashPanel} from './CashPanel'
-import {CashReportDocument} from './CashReport'
-import {parseAmount,countedTotal,emptyCounts,cashMoney} from './cash'
-import type {CashRecord} from './cash'
+import {CashReportDocument,DailyCashReportDocument} from './CashReport'
+import {parseAmount,countedTotal,emptyCounts,cashMoney,cashOpeningLabel,openingAmount} from './cash'
+import type {CashRecord,DailyCashReport} from './cash'
 import type {Organization} from './organizations'
 const row:CashRecord={id:'uuid',reference:'CA-K-0001-20261202',date:'2026-12-02',kiosk_name:'Principal',kiosk_reference:'K-0001',opening_amount:100000,opening_note:'',opened_by:'Agent Test',opened_at:'2026-12-02T08:00:00Z',incoming:25000,outgoing:5000,expected:120000,counted:110000,difference:-10000,counts:{note_10000:11},closing_note:'Manque constaté',closed_by:'Agent Test',closed_at:'2026-12-02T18:00:00Z',approved_by:null,approved_at:null,approval_note:'',status:'pending',version:3,stale:false,can_move:false,can_close:false,can_approve:true,can_report:true}
 describe('Caisse physique P08',()=>{
@@ -17,3 +17,14 @@ describe('Caisse physique P08',()=>{
  it('construit un rapport de clôture interne sans boutons dans le document',()=>{const html=renderToStaticMarkup(createElement(CashReportDocument,{report:{organization:'BT Cash',session:row,entry_count:2}}));expect(html).toContain('BT Cash');expect(html).toContain(row.reference);expect(html).toContain('Détail du comptage');expect(html).toContain('Manque constaté');expect(html).toContain('Espèces physiques uniquement');expect(html).not.toContain('<button');expect(html).not.toContain('uuid')})
  it('ne montre pas de chiffres fictifs avant chargement',()=>{const org:Organization={id:'o',name:'BT Cash',kind:'owner',founder:true,permissions:['cash.read'],access:'active'};const html=renderToStaticMarkup(createElement(CashPanel,{org,kiosk:{id:'k',reference:'K-0001',name:'Principal',location:'Bamako',active:true},revision:0}));expect(html).toContain('Chargement de la caisse');expect(html).not.toContain('Ouvrir la caisse');expect(html).not.toContain('FCFA')})
 })
+
+describe('Réouverture P09',()=>{
+ it('propose le dernier comptage, y compris zéro, sans inventer un montant',()=>{expect(openingAmount({previous_counted:1090000})).toBe('1090000');expect(openingAmount({previous_counted:0})).toBe('0');expect(openingAmount(null)).toBe('');expect(cashOpeningLabel({can_reopen:true})).toBe('Rouvrir la caisse');expect(cashOpeningLabel({can_reopen:false})).toBe('Ouvrir la caisse')})
+ it('présente la référence unique de la deuxième session',()=>{const html=renderToStaticMarkup(createElement(CashSummary,{row:{...row,reference:row.reference+'-S0002',session_number:2}}));expect(html).toContain('CA-K-0001-20261202-S0002')})
+ it('affiche un rapport journalier avec fonds unique et bilan provisoire',()=>{const report:DailyCashReport={organization:'BT Cash',kiosk:'Principal',kiosk_reference:'K-0001',date:'2026-12-02',sessions:[{reference:row.reference,session_number:1,opened_at:row.opened_at,closed_at:row.closed_at,opened_by:'Agent',closed_by:'Agent',opening_amount:100000,opening_adjustment:0,opening_note:'',incoming:25000,outgoing:5000,expected:120000,counted:110000,difference:-10000,status:'pending'},{reference:row.reference+'-S0002',session_number:2,opened_at:row.opened_at,closed_at:null,opened_by:'Agent',closed_by:null,opening_amount:110000,opening_adjustment:0,opening_note:'',incoming:0,outgoing:20000,expected:90000,counted:null,difference:null,status:'open'}],summary:{session_count:2,pending_count:1,has_open:true,first_opening:100000,incoming:25000,outgoing:25000,reopening_adjustments:0,discrepancies:-10000,last_expected:90000,last_counted:null,ending_balance:90000}};const html=renderToStaticMarkup(createElement(DailyCashReportDocument,{report}));expect(html).toContain('Premier fonds d’ouverture');expect(html).toContain('Bilan provisoire');expect(html).toContain('Non clôturée');expect(html).toContain(row.reference+'-S0002');expect(html).toContain(cashMoney(90000));expect(html).not.toContain('<button')})
+})
+
+import {cashEntryLabel} from './cash'
+it('distingue fonds et opérations clients dans le journal',()=>{expect(cashEntryLabel('in','funds')).toBe('Ajout de fonds');expect(cashEntryLabel('out','funds')).toBe('Retrait de fonds');expect(cashEntryLabel('in','deposit')).toBe('Dépôt client');expect(cashEntryLabel('out','withdrawal')).toBe('Retrait client')})
+
+it('distingue une reconnaissance personnelle d’un contrôle indépendant dans le rapport',()=>{const html=renderToStaticMarkup(createElement(CashReportDocument,{report:{organization:'BT Cash',entry_count:2,session:{...row,status:'acknowledged',self_acknowledged:true,approved_at:row.closed_at,approved_by:'Agent Test',approval_note:'Écart reconnu'}}}));expect(html).toContain('Reconnaissance personnelle (non indépendante)');expect(html).toContain('Écart reconnu personnellement')})

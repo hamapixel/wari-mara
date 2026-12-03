@@ -146,6 +146,7 @@ class CashSession(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     kiosk = models.ForeignKey(Kiosk,on_delete=models.PROTECT,related_name="cash_sessions")
     business_date = models.DateField()
+    session_number = models.PositiveIntegerField(default=1)
     opened_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+")
     opened_at = models.DateTimeField(auto_now_add=True)
     opening_amount = models.PositiveBigIntegerField()
@@ -160,11 +161,13 @@ class CashSession(models.Model):
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="+",null=True,blank=True)
     approved_at = models.DateTimeField(null=True,blank=True)
     approval_note = models.CharField(max_length=300,blank=True)
+    self_acknowledged = models.BooleanField(default=False)
 
     class Meta:
-        ordering = ["-business_date","-opened_at"]
+        ordering = ["-business_date","-session_number","-opened_at"]
         constraints = [
-            models.UniqueConstraint(fields=["kiosk","business_date"],name="cash_one_session_per_day"),
+            models.UniqueConstraint(fields=["kiosk","business_date","session_number"],name="cash_session_daily_number"),
+            models.CheckConstraint(condition=models.Q(session_number__gt=0),name="cash_session_number_positive"),
             models.UniqueConstraint(fields=["kiosk"],condition=models.Q(closed_at__isnull=True),name="cash_one_open_per_kiosk"),
             models.CheckConstraint(condition=models.Q(opening_amount__lte=999999999999),name="cash_opening_range"),
             models.CheckConstraint(condition=models.Q(closed_at__isnull=True,closed_by__isnull=True,expected_close__isnull=True,counted_close__isnull=True)|models.Q(closed_at__isnull=False,closed_by__isnull=False,expected_close__isnull=False,counted_close__isnull=False),name="cash_close_complete"),
@@ -173,7 +176,11 @@ class CashSession(models.Model):
 
     @property
     def reference(self):
-        return f"CA-{self.kiosk.reference}-{self.business_date:%Y%m%d}"
+        return f"CA-{self.kiosk.reference}-{self.business_date:%Y%m%d}"+self.reference_suffix
+
+    @property
+    def reference_suffix(self):
+        return "" if self.session_number==1 else f"-S{self.session_number:04d}"
 
 class CashEntry(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -190,3 +197,45 @@ class CashEntry(models.Model):
             models.CheckConstraint(condition=models.Q(direction__in=["in","out"]),name="cash_entry_direction"),
             models.CheckConstraint(condition=models.Q(amount__gt=0,amount__lte=999999999999),name="cash_entry_amount"),
         ]
+
+
+class MobileOperation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    session = models.ForeignKey(CashSession,on_delete=models.PROTECT,related_name="mobile_operations")
+    account = models.ForeignKey(MobileMoneyAccount,on_delete=models.PROTECT,related_name="operations")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    number = models.PositiveIntegerField()
+    request_id = models.UUIDField()
+    kind = models.CharField(max_length=12,choices=[("deposit","Dépôt"),("withdrawal","Retrait"),("commission","Commission créditée"),("reversal","Contrepassation")])
+    amount = models.PositiveBigIntegerField()
+    cash_delta = models.BigIntegerField()
+    electronic_delta = models.BigIntegerField()
+    cash_before = models.PositiveBigIntegerField()
+    cash_after = models.PositiveBigIntegerField()
+    electronic_before = models.PositiveBigIntegerField()
+    electronic_after = models.PositiveBigIntegerField()
+    operator_reference = models.CharField(max_length=100,blank=True)
+    reason = models.CharField(max_length=300,blank=True)
+    cash_entry = models.OneToOneField(CashEntry,on_delete=models.PROTECT,related_name="mobile_operation",null=True,blank=True)
+    reverses = models.OneToOneField("self",on_delete=models.PROTECT,related_name="reversal",null=True,blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at","-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["session","number"],name="mobile_tx_session_number"),
+            models.UniqueConstraint(fields=["session","request_id"],name="mobile_tx_request_id"),
+            models.UniqueConstraint(fields=["account","operator_reference"],condition=~models.Q(operator_reference=""),name="mobile_tx_operator_reference"),
+            models.CheckConstraint(condition=models.Q(number__gt=0,amount__gt=0,amount__lte=999999999999),name="mobile_tx_amount_number"),
+            models.CheckConstraint(condition=models.Q(kind="reversal",reverses__isnull=False,operator_reference="")|models.Q(kind__in=["deposit","withdrawal","commission"],reverses__isnull=True),name="mobile_tx_kind_reference"),
+            models.CheckConstraint(condition=models.Q(cash_delta=0,cash_entry__isnull=True)|(~models.Q(cash_delta=0)&models.Q(cash_entry__isnull=False)),name="mobile_tx_cash_link"),
+            models.CheckConstraint(condition=models.Q(cash_after=models.F("cash_before")+models.F("cash_delta"),electronic_after=models.F("electronic_before")+models.F("electronic_delta")),name="mobile_tx_balance_math"),
+        ]
+
+    @property
+    def reference(self):
+        return self.format_reference(self.session,self.number)
+
+    @staticmethod
+    def format_reference(session,number):
+        return f"TX-{session.kiosk.reference}-{session.business_date:%Y%m%d}{session.reference_suffix}-{number:04d}"

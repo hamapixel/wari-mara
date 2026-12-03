@@ -40,3 +40,5 @@ export function opensProfessionalSpace(account:Account|null):boolean {
 export function completedFounderSecurity(previous:Account|null,next:Account):boolean {
   return previous!==null&&previous.id===next.id&&next.kind!=='employee'&&!opensProfessionalSpace(previous)&&opensProfessionalSpace(next)
 }
+
+export function normalizeEmployeeLogin(raw:string){const value=raw.trim().toUpperCase();return /^WM-[0-9A-F]{10}$/.test(value)?value:normalizePhone(value)}

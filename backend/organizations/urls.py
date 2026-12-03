@@ -1,13 +1,22 @@
 from django.urls import path
-from . import views, kiosk_views, employee_views, mobile_money_views, cash_views
+from . import views, kiosk_views, employee_views, mobile_money_views, cash_views, mobile_operation_views
 urlpatterns = [
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/",mobile_operation_views.index),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/report/",mobile_operation_views.report),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/deposit/",mobile_operation_views.deposit),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/withdrawal/",mobile_operation_views.withdrawal),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/commission/",mobile_operation_views.commission),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/transactions/<uuid:operation_id>/reverse/",mobile_operation_views.reverse),
+
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/",cash_views.index),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/daily-report/",cash_views.daily_report),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/open/",cash_views.open_cash),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/history/",cash_views.history),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/entries/",cash_views.entries),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/move/",cash_views.move),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/close/",cash_views.close_cash),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/approve/",cash_views.approve),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/acknowledge/",cash_views.acknowledge),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cash/<uuid:session_id>/report/",cash_views.report),
 
     path("<uuid:org_id>/mobile-money/",mobile_money_views.global_index),
