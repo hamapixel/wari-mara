@@ -221,3 +221,22 @@
 
 /* P10 funding panel */
 .funding-panel{display:grid;gap:12px;min-width:0}.funding-heading{display:flex;align-items:center;justify-content:space-between;gap:9px;text-align:left;min-height:48px}.funding-heading span{flex:1;min-width:0;overflow-wrap:anywhere}.funding-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.funding-actions button{min-height:48px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:normal;text-align:left;padding:10px}.funding-actions svg{flex-shrink:0}.funding-picker{display:grid;gap:8px;min-width:0}.funding-panel textarea{width:100%;min-height:75px;border:1px solid #d4e0da;border-radius:10px;padding:10px;background:transparent;color:inherit}.org-dark .funding-panel textarea{border-color:#38574c}@media(max-width:480px){.funding-actions{grid-template-columns:1fr}.funding-heading{font-size:13px}}
+
+/* Commercial readiness: focused layout constraints rather than masking page overflow. */
+.employee-access-card{display:grid;gap:10px;padding:14px;border:1px solid #cce6d9;border-radius:14px;background:#edf8f2;min-width:0}.employee-access-card h3{display:flex;align-items:center;gap:8px;font-size:15px;color:#064e3b}.employee-access-card h3 svg{flex-shrink:0}.employee-access-card p,.employee-access-card small,.managed-credentials{min-width:0;overflow-wrap:anywhere}.employee-reset-button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px}.org-dark .employee-access-card{background:#1e3d34;border-color:#38574c}.org-dark .employee-access-card h3{color:#a9f0cf}
+.operation-account-filters .kiosk-search{display:flex;align-items:center;gap:8px;min-height:46px;margin:0}.operation-account-filters .kiosk-search svg{flex-shrink:0}.operation-account-filters .kiosk-search input{flex:1 1 0;width:0;min-width:0;border:0;background:transparent;box-shadow:none;margin:0;padding:6px 0}.operation-account-filters .kiosk-search:focus-within{outline:2px solid #07966c;outline-offset:1px}
+@media screen and (max-width:600px){
+ .org-page .org-main,.org-page .org-main>* , .org-card,.org-edit,.org-card-title,.org-hero,.org-hero>div,.org-confirm-inline,.kiosk-detail-section,.managed-credentials{min-width:0;max-width:100%}
+ .org-card :is(h2,h3,p,small,strong,dd),.org-hero :is(h2,p,span),.cash-hero strong,.operation-amount{overflow-wrap:anywhere}
+ .org-page :is(input,select,textarea):not([type=checkbox]):not([type=radio]){min-width:0;max-width:100%;font-size:16px}
+ .org-page :is(.org-outline,.org-danger,.auth-primary,.auth-secondary){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .org-confirm-inline button{flex:1 1 135px;min-height:44px}
+ .kiosk-detail-nav button span{white-space:normal;overflow-wrap:normal;font-size:clamp(9px,2.7vw,12px);line-height:1.15}
+ .org-employee-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .org-employee-card .org-outline{flex:1 1 100%;min-height:44px;justify-content:center}
+ .operation-account-filters{grid-template-columns:minmax(0,1fr)}
+ .operation-account-filters .kiosk-search input{font-size:16px}
+ .cash-hero>div,.operation-card header>div,.funding-picker,.operation-quick-card,.operation-summary>div{min-width:0}
+ .cash-print-toolbar>*{min-width:0;max-width:100%}
+}
+@media screen and (max-width:360px){.org-page .org-main{padding-left:10px;padding-right:10px}.org-employee-facts{grid-template-columns:minmax(0,1fr)}.org-header{gap:5px;padding-left:8px;padding-right:8px}.org-header button{width:36px;height:40px;flex-shrink:0}.org-header strong{font-size:17px}.org-header small{font-size:10px}}

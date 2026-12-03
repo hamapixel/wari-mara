@@ -129,3 +129,7 @@
   .auth-card h1{font-size:25px}
   .auth-kind-grid button{font-size:12px}
 }
+
+/* Employee assistance: same visual language as authentication, no self-service reset. */
+.employee-recovery-help{display:grid;gap:12px;min-width:0}.employee-recovery-help .auth-back{justify-self:start}.employee-recovery-help .auth-intro,.employee-recovery-help .auth-note{margin:0}.employee-recovery-steps{display:grid;gap:10px;padding-left:24px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}.employee-recovery-steps li::marker{color:#087e5c;font-weight:650}
+@media screen and (max-width:600px){.auth-main,.auth-card,.auth-form,.auth-form>*{min-width:0;max-width:100%}.auth-card :is(h1,h2,p,small,label){overflow-wrap:anywhere}.auth-form :is(input,select,textarea):not([type=checkbox]):not([type=radio]){max-width:100%;min-width:0;font-size:16px}.auth-primary,.auth-secondary,.employee-login-options button{white-space:normal;min-height:44px;overflow-wrap:anywhere}.auth-phone input{flex:1 1 0;width:0}.auth-password input{min-width:0;max-width:100%}}

@@ -5,7 +5,7 @@ import { App } from './App'
 import { AuthError, fetchSession, normalizePhone,normalizeEmployeeLogin, submitAuth, opensProfessionalSpace, completedFounderSecurity } from './auth'
 import { SecurityPanel, RecoveryPanel } from './SecurityPanel'
 import { OrganizationPanel } from './OrganizationPanel'
-import { EmployeePassword } from './ManagedEmployee'
+import { EmployeePassword, EmployeeRecoveryHelp } from './ManagedEmployee'
 import type { Account } from './auth'
 
 type Screen = 'welcome' | 'login' | 'register' | 'help'
@@ -103,6 +103,7 @@ export function AuthGate() {
     <button className="auth-secondary" onClick={signOut} disabled={busy}><LogOut size={18}/> {busy?'Déconnexion…':'Se déconnecter'}</button>
   </Layout>
   if(screen==='welcome') return <Layout variant="welcome"><p className="auth-kicker">Bienvenue sur WariMara</p><h1>Gérez votre argent avec sérénité.</h1><p className="auth-intro">Un espace simple pour suivre votre activité Mobile Money, que vous travailliez seul ou avec plusieurs kiosques.</p><div className="auth-network"><span className="network-om">Orange Money</span><span className="network-moov">Moov Money</span><span className="network-wave">Wave</span></div><button className="auth-primary" onClick={()=>navigate('register')}>Créer mon compte <ArrowRight size={19}/></button><button className="auth-secondary" onClick={()=>navigate('login')}>J'ai déjà un compte</button><p className="auth-caption"><ShieldCheck size={16}/> WariMara ne demande jamais vos codes PIN Mobile Money.</p></Layout>
+  if(screen==='help'&&employeeLogin) return <Layout variant="help"><EmployeeRecoveryHelp onBack={()=>navigate('login')}/></Layout>
   if(screen==='help') return <Layout variant="help"><RecoveryPanel onBack={()=>navigate('login')} onDone={()=>{navigate('login');setMessage('Mot de passe modifié. Connectez-vous.')}}/></Layout>
   const registration=screen==='register'
   return <Layout variant={screen}>
@@ -120,8 +121,8 @@ export function AuthGate() {
       {!registration&&employeeLogin?<label>Téléphone ou identifiant professionnel<input key="employee" name="phone" required maxLength={40} autoComplete="username" disabled={busy} placeholder="70 00 00 00 ou WM-…" autoCapitalize="characters"/></label>:<div className="auth-field"><label htmlFor="auth-phone">Numéro de téléphone</label><div className="auth-phone"><span aria-hidden="true"><span className="mali-flag"/>+223</span><input id="auth-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel-national" required maxLength={24} disabled={busy} placeholder="70 00 00 00"/></div></div>}
       {registration&&<label>Adresse e-mail <span className="optional">(facultatif)</span><input name="email" type="email" autoComplete="email" maxLength={254} disabled={busy} placeholder="exemple@email.com"/></label>}
       <div className="auth-field"><label htmlFor="auth-password">Mot de passe</label><div className="auth-password"><input id="auth-password" name="password" type={showPassword?'text':'password'} autoComplete={registration?'new-password':'current-password'} required maxLength={128} minLength={registration?12:undefined} disabled={busy} placeholder={registration?'12 caractères minimum':'Votre mot de passe'}/><button type="button" disabled={busy} aria-label={showPassword?'Masquer le mot de passe':'Afficher le mot de passe'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button></div></div>
-      {registration?<label>Confirmer le mot de passe<input name="confirmation" type={showPassword?'text':'password'} autoComplete="new-password" required maxLength={128} disabled={busy} placeholder="Répétez votre mot de passe"/></label>:<button type="button" className="auth-forgot" onClick={()=>navigate('help')} disabled={busy||employeeLogin}>Mot de passe oublié ?</button>}
-      {!registration&&employeeLogin&&<p className="auth-caption">Connectez-vous avec votre téléphone ou votre identifiant WM fourni par votre responsable. Si le numéro est partagé, utilisez WM. Mot de passe oublié : contactez votre responsable.</p>}
+      {registration?<label>Confirmer le mot de passe<input name="confirmation" type={showPassword?'text':'password'} autoComplete="new-password" required maxLength={128} disabled={busy} placeholder="Répétez votre mot de passe"/></label>:<button type="button" className="auth-forgot" onClick={()=>navigate('help')} disabled={busy}>Mot de passe oublié ?</button>}
+      {!registration&&employeeLogin&&<p className="auth-caption">Connectez-vous avec votre téléphone ou votre identifiant WM fourni par votre responsable. Si le numéro est partagé, utilisez votre identifiant WM.</p>}
       {!registration&&needMfa&&<label>Code de double authentification<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={busy} placeholder="000000"/></label>}
       <button className="auth-primary" type="submit" disabled={busy}>{busy?<><LoaderCircle className="auth-spin" size={19}/> {registration?'Création…':'Connexion…'}</>:<>{registration?'Créer mon compte':'Se connecter'} <ArrowRight size={19}/></>}</button>
     </form>
