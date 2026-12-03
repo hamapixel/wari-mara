@@ -239,3 +239,40 @@ class MobileOperation(models.Model):
     @staticmethod
     def format_reference(session,number):
         return f"TX-{session.kiosk.reference}-{session.business_date:%Y%m%d}{session.reference_suffix}-{number:04d}"
+
+
+class FundingMovement(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    organization = models.ForeignKey(Organization,on_delete=models.PROTECT,related_name="funding_movements")
+    source_kiosk = models.ForeignKey(Kiosk,on_delete=models.PROTECT,related_name="funding_sent")
+    destination_kiosk = models.ForeignKey(Kiosk,on_delete=models.PROTECT,related_name="funding_received")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    request_id = models.UUIDField()
+    kind = models.CharField(max_length=24,choices=[("cash_supply","Apport d’espèces"),("electronic_supply","Achat de solde électronique"),("cash_exchange","Conversion en espèces"),("cash_transfer","Transfert d’espèces"),("electronic_transfer","Transfert électronique")])
+    amount = models.PositiveBigIntegerField()
+    reason = models.CharField(max_length=300)
+    external_reference = models.CharField(max_length=100,blank=True)
+    source_account = models.ForeignKey(MobileMoneyAccount,on_delete=models.PROTECT,related_name="funding_debits",null=True,blank=True)
+    destination_account = models.ForeignKey(MobileMoneyAccount,on_delete=models.PROTECT,related_name="funding_credits",null=True,blank=True)
+    source_entry = models.OneToOneField(CashEntry,on_delete=models.PROTECT,related_name="funding_debit",null=True,blank=True)
+    destination_entry = models.OneToOneField(CashEntry,on_delete=models.PROTECT,related_name="funding_credit",null=True,blank=True)
+    balances = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at","-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization","request_id"],name="funding_unique_request"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0,amount__lte=999999999999),name="funding_amount_range"),
+            models.CheckConstraint(condition=(
+                models.Q(kind="cash_supply",source_account__isnull=True,destination_account__isnull=True,source_entry__isnull=True,destination_entry__isnull=False)|
+                models.Q(kind="electronic_supply",source_account__isnull=True,destination_account__isnull=False,source_entry__isnull=False,destination_entry__isnull=True)|
+                models.Q(kind="cash_exchange",source_account__isnull=False,destination_account__isnull=True,source_entry__isnull=True,destination_entry__isnull=False)|
+                models.Q(kind="cash_transfer",source_account__isnull=True,destination_account__isnull=True,source_entry__isnull=False,destination_entry__isnull=False)|
+                models.Q(kind="electronic_transfer",source_account__isnull=False,destination_account__isnull=False,source_entry__isnull=True,destination_entry__isnull=True)
+            ),name="funding_kind_legs"),
+        ]
+
+    @property
+    def reference(self):
+        return "RF-"+self.pk.hex.upper()

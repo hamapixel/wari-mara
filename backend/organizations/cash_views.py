@@ -47,7 +47,7 @@ def solo_founder(member):
 
 def serialize(row,request,member):
     incoming,outgoing,expected=totals(row)
-    funds=row.entries.filter(mobile_operation__isnull=True).aggregate(added=Sum("amount",filter=Q(direction="in")),removed=Sum("amount",filter=Q(direction="out")))
+    funds=row.entries.filter(mobile_operation__isnull=True,funding_debit__isnull=True,funding_credit__isnull=True).aggregate(added=Sum("amount",filter=Q(direction="in")),removed=Sum("amount",filter=Q(direction="out")))
     rights=permissions(member)
     own=row.opened_by_id==request.user.pk
     operator=own or is_founder(member)
@@ -66,7 +66,7 @@ def serialize(row,request,member):
             "approval_note":row.approval_note,"self_acknowledged":row.self_acknowledged,"status":status,"version":row.version,
             "stale":not closed and row.business_date!=business_day(),
             "can_operate":not closed and row.kiosk.active and operator and bool({"deposit.create","withdrawal.create","commission.create","transaction.reverse"} & rights),
-            "can_move":not closed and row.kiosk.active and operator and row.business_date==business_day() and "cash.move" in rights,
+            "can_move":not closed and row.kiosk.active and operator and "cash.move" in rights,
             "can_close":not closed and row.kiosk.active and operator and "cash.close" in rights,
             "can_approve":status=="pending" and row.kiosk.active and request.user.pk not in (row.opened_by_id,row.closed_by_id) and "reconciliation.approve" in rights,
             "can_acknowledge":status=="pending" and row.kiosk.active and solo_founder(member) and request.user.pk in (row.opened_by_id,row.closed_by_id),
@@ -224,8 +224,8 @@ def entries(request,data,org,member,kiosk_id,session_id):
     except PermissionDenied:return error("Accès refusé.",403)
     row=find_session(k,session_id)
     if not row:return error("Caisse introuvable.",404)
-    p,meta=page(request,row.entries.select_related("actor","mobile_operation"))
-    return JsonResponse({**meta,"items":[{"id":str(e.pk),"direction":e.direction,"source":e.mobile_operation.kind if hasattr(e,"mobile_operation") else "funds","amount":e.amount,"reason":e.reason,"actor":name(e.actor),"date":e.created_at.isoformat()} for e in p.object_list]})
+    p,meta=page(request,row.entries.select_related("actor","mobile_operation","funding_debit","funding_credit"))
+    return JsonResponse({**meta,"items":[{"id":str(e.pk),"direction":e.direction,"source":e.mobile_operation.kind if hasattr(e,"mobile_operation") else e.funding_debit.kind if hasattr(e,"funding_debit") else e.funding_credit.kind if hasattr(e,"funding_credit") else "funds","amount":e.amount,"reason":e.reason,"actor":name(e.actor),"date":e.created_at.isoformat()} for e in p.object_list]})
 
 @endpoint("GET",scoped=True,permission="reports.export")
 def report(request,data,org,member,kiosk_id,session_id):

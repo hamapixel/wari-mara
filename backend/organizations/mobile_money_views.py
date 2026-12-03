@@ -9,12 +9,12 @@ from accounts.views import error,field
 from .access import is_founder,privileged,require_kiosk_access,require_financial_access
 from .models import MobileMoneyAccount,MobileMoneyChange,OrganizationEvent
 from .views import endpoint
-from .mobile_ledger import electronic_balance
+from .mobile_ledger import electronic_balance,with_balances,initial_locked
 
 def account_data(row):
     return {"id":str(row.pk),"reference":row.reference,"operator":row.operator,"name":row.get_operator_display(),
             "phone":row.phone,"initial_balance":row.initial_balance,"original_balance":row.original_balance,
-            "current_balance":int(row.ledger_balance if hasattr(row,"ledger_balance") else electronic_balance(row)),"initial_locked":row.ledger_count>0 if hasattr(row,"ledger_count") else row.operations.exists(),
+            "current_balance":int(row.ledger_balance if hasattr(row,"ledger_balance") else electronic_balance(row)),"initial_locked":row.ledger_locked if hasattr(row,"ledger_locked") else initial_locked(row),
             "active":row.active,"version":row.version,"kiosk_id":str(row.kiosk_id),
             "kiosk_name":row.kiosk.name,"kiosk_reference":row.kiosk.reference,"kiosk_active":row.kiosk.active,
             "created_at":row.created_at.isoformat()}
@@ -67,9 +67,7 @@ def totals(qs):
 
 def directory(request,qs,can_create,global_view=False):
     # Sum each account exactly once; never multiply opening balances by journal rows.
-    qs=qs.select_related("kiosk").annotate(
-        ledger_balance=F("initial_balance")+Coalesce(Sum("operations__electronic_delta"),Value(0),output_field=BigIntegerField()),
-        ledger_count=Count("operations"))
+    qs=with_balances(qs.select_related("kiosk"))
     active_initial=total_initial=active_current=total_current=active_count=account_count=0
     groups={}
     for row in qs.iterator(chunk_size=500):
@@ -139,7 +137,7 @@ def update(request,data,org,member,kiosk_id,account_id):
     action=data.get("action")
     before,was_active=row.initial_balance,row.active
     if action=="correction":
-        if row.operations.exists():return error("Solde initial verrouillé après une opération. Utilisez une écriture compensatoire.",409)
+        if initial_locked(row):return error("Solde initial verrouillé après une opération. Utilisez une écriture compensatoire.",409)
         row.initial_balance=amount_value(data)
         if row.initial_balance==before:return error("Le nouveau montant est identique.",409)
     elif action in ("enable","disable"):
