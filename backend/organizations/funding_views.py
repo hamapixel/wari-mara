@@ -12,12 +12,22 @@ from .models import FundingMovement,MobileMoneyAccount,CashSession,CashEntry,Org
 from .kiosk_views import page
 from .views import endpoint
 
-def item(row):
+def item(row,member=None,kiosk=None):
+    balances=row.balances
+    source=row.source_account.reference if row.source_account else None
+    destination=row.destination_account.reference if row.destination_account else None
+    if member is not None and not is_founder(member):
+        # A local operator can see the movement but not another kiosk’s account or balances.
+        if row.source_kiosk_id!=kiosk.pk:
+            source=None
+            balances={k:v for k,v in balances.items() if not k.startswith("source_")}
+        if row.destination_kiosk_id!=kiosk.pk:
+            destination=None
+            balances={k:v for k,v in balances.items() if not k.startswith("destination_")}
     return {"id":str(row.pk),"reference":row.reference,"kind":row.kind,"amount":row.amount,
             "source_kiosk":row.source_kiosk.name,"destination_kiosk":row.destination_kiosk.name,
-            "source_account":row.source_account.reference if row.source_account else None,
-            "destination_account":row.destination_account.reference if row.destination_account else None,
-            "reason":row.reason,"external_reference":row.external_reference,"balances":row.balances,
+            "source_account":source,"destination_account":destination,
+            "reason":row.reason,"external_reference":row.external_reference,"balances":balances,
             "actor":name(row.actor),"date":row.created_at.isoformat()}
 
 def identifier(data,key):
@@ -38,7 +48,7 @@ def index(request,data,org,member,kiosk_id):
     except PermissionDenied:return error("Accès refusé.",403)
     qs=FundingMovement.objects.filter(organization=org).filter(Q(source_kiosk=k)|Q(destination_kiosk=k)).select_related("source_kiosk","destination_kiosk","source_account__kiosk","destination_account__kiosk","actor")
     p,meta=page(request,qs)
-    return JsonResponse({**meta,"items":[item(row) for row in p.object_list]})
+    return JsonResponse({**meta,"items":[item(row,member,k) for row in p.object_list]})
 
 def record(request,data,org,member,kiosk_id,transfer=False):
     permission="transfer.create" if transfer else "replenishment.create"

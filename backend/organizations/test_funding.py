@@ -117,3 +117,15 @@ def test_employee_local_permission_but_no_cross_kiosk_transfer(client):
     assert send(b,fp(org,k,"transfer/"),p).status_code==403
     assert b.get(BASE+fp(org,dest)).status_code==403
     assert FundingMovement.objects.count()==1
+
+
+def test_employee_history_redacts_other_kiosk_balances(client):
+    org,k,a,row=prepare(client)
+    dest,b=second(client,org)
+    p=payload(client,org,k,"electronic_transfer",5000,**target(client,org,dest),**wallet(a,"source"),**wallet(b,"destination"))
+    assert send(client,fp(org,k,"transfer/"),p).status_code==201
+    employee,_=agent(client,org,k,["kiosks.read","cash.read"])
+    data=employee.get(BASE+fp(org,k)).json()["items"][0]
+    assert data["destination_account"] is None
+    assert set(data["balances"])=={"source_electronic"}
+    assert data["source_account"]==a.reference
