@@ -132,3 +132,6 @@ main{max-width:1080px;margin:0 auto;padding:16px 14px 104px;display:grid;gap:16p
 }
 
 @media screen and (max-width:600px){.shell main,.shell main>* , .dashboard-grid,.balance-group,.summary-group,.panel,.hero>div{min-width:0;max-width:100%}.operator strong,.metric strong,.transaction strong{overflow-wrap:anywhere}.operator .currency{white-space:normal}.nav button{min-width:0;white-space:normal;overflow-wrap:anywhere}.header-actions{flex-shrink:0}}
+
+@media screen and (display-mode:standalone){.auth-mobile-hero,.org-header,.pa-header,.header{padding-top:max(12px,env(safe-area-inset-top))}.auth-main,.org-main,.pa-main{padding-bottom:max(16px,env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important}}

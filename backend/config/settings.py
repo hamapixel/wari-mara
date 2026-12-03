@@ -4,8 +4,6 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
-if not DEBUG:
-    raise RuntimeError("Development configuration only; production settings are not implemented.")
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "backend"]
 INSTALLED_APPS = [
     "django.contrib.auth", "django.contrib.contenttypes",
@@ -14,6 +12,7 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "core.middleware.PrivateApiCacheControl",
     "config.portal_sessions.PortalCookies",
     "config.portal_sessions.PortalSessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -76,3 +75,33 @@ AUTH_MAIL_ENABLED = bool(EMAIL_HOST and EMAIL_HOST_USER and EMAIL_HOST_PASSWORD)
 
 # Separate stable high-entropy secret for platform administrator TOTP.
 PLATFORM_FACTOR_KEY = os.environ.get("PLATFORM_FACTOR_KEY", "")
+
+
+# Production is opt-in via explicit HTTPS origin and dedicated secrets.
+if not DEBUG:
+    from urllib.parse import urlsplit
+    from django.core.exceptions import ImproperlyConfigured
+
+    origin = os.environ.get("PUBLIC_ORIGIN", "")
+    parsed = urlsplit(origin)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            or parsed.path or parsed.query or parsed.fragment or parsed.port not in (None, 443)):
+        raise ImproperlyConfigured("PUBLIC_ORIGIN must be an HTTPS origin without a path.")
+    keys = [SECRET_KEY, os.environ.get("AUTH_FACTOR_KEY", ""), PLATFORM_FACTOR_KEY]
+    if any(len(key) < 50 or "dev-only" in key.lower() or "development" in key.lower() for key in keys) or len(set(keys)) != 3:
+        raise ImproperlyConfigured("Three distinct stable secrets of at least 50 characters are required.")
+    if len(DATABASES["default"]["PASSWORD"]) < 24 or "dev-only" in DATABASES["default"]["PASSWORD"]:
+        raise ImproperlyConfigured("A dedicated PostgreSQL password of at least 24 characters is required.")
+    ALLOWED_HOSTS = [parsed.hostname, "localhost", "127.0.0.1", "backend"]
+    CSRF_TRUSTED_ORIGINS = [origin]
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_NAME = "warimara_session"
+    CSRF_COOKIE_NAME = "warimara_csrf"
+    # Backend is private; the production gateway replaces this header.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 86400
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = "same-origin"
+    X_FRAME_OPTIONS = "DENY"

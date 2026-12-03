@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, ArrowLeftRight, Banknote, CheckCircle2, Clock3, Eye, EyeOff, Info, LoaderCircle, LockKeyhole, LogOut, ShieldCheck, Store, UserRound, Wallet, CircleAlert } from 'lucide-react'
 import { App } from './App'
+import { InstallApp } from './pwa'
+import { CommercialIntro } from './CommercialIntro'
 import { AuthError, fetchSession, normalizePhone,normalizeEmployeeLogin, submitAuth, opensProfessionalSpace, completedFounderSecurity } from './auth'
 import { SecurityPanel, RecoveryPanel } from './SecurityPanel'
 import { OrganizationPanel } from './OrganizationPanel'
@@ -102,7 +104,7 @@ export function AuthGate() {
     {!opensProfessionalSpace(account)&&<button className="auth-primary" onClick={()=>setDemo(true)} disabled={busy}>Découvrir la démo <ArrowRight size={19}/></button>}
     <button className="auth-secondary" onClick={signOut} disabled={busy}><LogOut size={18}/> {busy?'Déconnexion…':'Se déconnecter'}</button>
   </Layout>
-  if(screen==='welcome') return <Layout variant="welcome"><p className="auth-kicker">Bienvenue sur WariMara</p><h1>Gérez votre argent avec sérénité.</h1><p className="auth-intro">Un espace simple pour suivre votre activité Mobile Money, que vous travailliez seul ou avec plusieurs kiosques.</p><div className="auth-network"><span className="network-om">Orange Money</span><span className="network-moov">Moov Money</span><span className="network-wave">Wave</span></div><button className="auth-primary" onClick={()=>navigate('register')}>Créer mon compte <ArrowRight size={19}/></button><button className="auth-secondary" onClick={()=>navigate('login')}>J'ai déjà un compte</button><p className="auth-caption"><ShieldCheck size={16}/> WariMara ne demande jamais vos codes PIN Mobile Money.</p></Layout>
+  if(screen==='welcome') return <Layout variant="welcome"><p className="auth-kicker">Bienvenue sur WariMara</p><h1>Gérez votre argent avec sérénité.</h1><p className="auth-intro">Un espace simple pour suivre votre activité Mobile Money, que vous travailliez seul ou avec plusieurs kiosques.</p><div className="auth-network"><span className="network-om">Orange Money</span><span className="network-moov">Moov Money</span><span className="network-wave">Wave</span></div><button className="auth-primary" onClick={()=>navigate('register')}>Créer mon compte <ArrowRight size={19}/></button><button className="auth-secondary" onClick={()=>navigate('login')}>J'ai déjà un compte</button><CommercialIntro/><InstallApp/><p className="auth-caption"><ShieldCheck size={16}/> WariMara ne demande jamais vos codes PIN Mobile Money.</p></Layout>
   if(screen==='help'&&employeeLogin) return <Layout variant="help"><EmployeeRecoveryHelp onBack={()=>navigate('login')}/></Layout>
   if(screen==='help') return <Layout variant="help"><RecoveryPanel onBack={()=>navigate('login')} onDone={()=>{navigate('login');setMessage('Mot de passe modifié. Connectez-vous.')}}/></Layout>
   const registration=screen==='register'
