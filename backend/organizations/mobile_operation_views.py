@@ -2,14 +2,15 @@ import re
 from datetime import date
 from uuid import UUID
 from django.core.exceptions import PermissionDenied
-from django.db.models import Max,Q,Sum,Count,Case,When,Value,CharField
+from django.db.models import Max,Q,Sum,Count,Case,When,Value,CharField,Exists,OuterRef
 from django.db.models.functions import Cast,Concat,LPad,Replace
 from django.http import JsonResponse
 from accounts.views import error,field
 from .access import is_founder,permissions
 from .cash_views import guard, totals, name, valid_version, note
 from .mobile_ledger import deltas, next_balances, electronic_balance
-from .models import CashSession,CashEntry,MobileMoneyAccount,MobileOperation,OrganizationEvent
+from .models import CashSession,CashEntry,MobileMoneyAccount,MobileOperation,OrganizationEvent,DebtPayment
+from accounts.identity import normalize_phone
 from .kiosk_views import page
 from .views import endpoint
 
@@ -17,7 +18,7 @@ def item(row):
     return {"id":str(row.pk),"reference":row.reference,"account_id":str(row.account_id),
             "account_reference":row.account.reference,"operator":row.account.operator,
             "session_id":str(row.session_id),"kind":row.kind,"amount":row.amount,
-            "operator_reference":row.operator_reference,"reason":row.reason,"actor":name(row.actor),
+            "client_name":row.client_name,"client_phone":row.client_phone,"paid_amount":row.cash_delta if row.kind=="deposit" else None,"has_debt_payments":bool(getattr(row,"has_debt_payments",False)) if hasattr(row,"has_debt_payments") else row.debt_payments.exists(),"operator_reference":row.operator_reference,"reason":row.reason,"actor":name(row.actor),
             "cash_delta":row.cash_delta,"electronic_delta":row.electronic_delta,
             "cash_before":row.cash_before,"cash_after":row.cash_after,
             "electronic_before":row.electronic_before,"electronic_after":row.electronic_after,
@@ -31,6 +32,7 @@ def request_uuid(data,key):
 def post_operation(request,data,org,member,kiosk_id,kind,permission,operation_id=None):
     try:k=guard(request,org,member,kiosk_id,permission,True)
     except PermissionDenied:return error("Opération non autorisée.",403)
+    if kind!="reversal" and is_founder(member) and org.kind=="owner":return error("Les opérations clients sont réservées au caissier affecté. Consultez le journal.",403)
     if kind=="reversal" and not is_founder(member):return error("Contrepassation réservée au fondateur sécurisé.",403)
     session_id=request_uuid(data,"session_id")
     session=CashSession.objects.filter(kiosk=k,pk=session_id).first()
@@ -42,10 +44,13 @@ def post_operation(request,data,org,member,kiosk_id,kind,permission,operation_id
     if session.closed_at or not valid_version(data,session):
         return error("Caisse clôturée ou modifiée. Actualisez.",409)
     original=None
+    client_name=client_phone=""
     if kind=="reversal":
         original=MobileOperation.objects.filter(session=session,pk=operation_id).exclude(kind="reversal").first()
         if not original:return error("Opération originale introuvable dans cette caisse.",404)
         if MobileOperation.objects.filter(reverses=original).exists():return error("Opération déjà contrepassée.",409)
+        if original.debt_payments.exists():return error("Ce dépôt comporte des remboursements. Une correction supervisée est nécessaire.",409)
+        client_name,client_phone=original.client_name,original.client_phone
         account=MobileMoneyAccount.objects.filter(kiosk=k,pk=original.account_id,active=True).first()
         amount=original.amount
         cash_delta,electronic_delta=-original.cash_delta,-original.electronic_delta
@@ -55,6 +60,15 @@ def post_operation(request,data,org,member,kiosk_id,kind,permission,operation_id
         account=MobileMoneyAccount.objects.filter(kiosk=k,pk=request_uuid(data,"account_id"),active=True).first()
         amount=data.get("amount")
         cash_delta,electronic_delta=deltas(kind,amount)
+        if kind in ("deposit","withdrawal"):
+            client_name=field(data,"client_name",120,required=False)
+            phone=field(data,"client_phone",30,required=False)
+            client_phone=normalize_phone(phone) if phone else ""
+        if kind=="deposit":
+            paid=data.get("paid_amount",amount)
+            if type(paid) is not int or not 0<=paid<=amount:return error("Montant reçu invalide.")
+            if paid<amount and (not client_name or not client_phone):return error("Nom et téléphone requis pour un crédit.")
+            cash_delta=paid
         operator_reference=field(data,"operator_reference",100,required=False).upper()
         if operator_reference and not re.fullmatch(r"[A-Z0-9][A-Z0-9 ._:/+-]{0,99}",operator_reference):return error("Référence opérateur invalide.")
         reason=note(data,required=kind=="commission")
@@ -74,7 +88,7 @@ def post_operation(request,data,org,member,kiosk_id,kind,permission,operation_id
         entry=CashEntry.objects.create(session=session,actor=request.user,direction="in" if cash_delta>0 else "out",amount=abs(cash_delta),reason=f"{reference} · {kind}")
     row=MobileOperation.objects.create(session=session,account=account,actor=request.user,number=number,request_id=request_id,
         kind=kind,amount=amount,cash_delta=cash_delta,electronic_delta=electronic_delta,cash_before=cash_before,cash_after=cash_after,
-        electronic_before=electronic_before,electronic_after=electronic_after,operator_reference=operator_reference,reason=reason,cash_entry=entry,reverses=original)
+        electronic_before=electronic_before,electronic_after=electronic_after,operator_reference=operator_reference,client_name=client_name,client_phone=client_phone,reason=reason,cash_entry=entry,reverses=original)
     session.version+=1
     session.save(update_fields=["version"])
     account.version+=1
@@ -108,8 +122,8 @@ def filtered(request,k):
             tx_reference=Concat(Value("TX-K-"),kiosk_number,Value("-"),Replace(Cast("session__business_date",CharField()),Value("-"),Value("")),Case(When(session__session_number=1,then=Value("")),default=Concat(Value("-S"),padded("session__session_number")),output_field=CharField()),Value("-"),padded("number")),
             wallet_reference=Concat(Value("MM-K-"),kiosk_number,Value("-"),padded("account__number")),
             actor_name=Concat("actor__first_name",Value(" "),"actor__last_name"))
-        qs=qs.filter(Q(tx_reference__icontains=q)|Q(wallet_reference__icontains=q)|Q(operator_reference__icontains=q)|Q(account__phone__icontains=q)|Q(actor_name__icontains=q))
-    return qs.select_related("session__kiosk","account__kiosk","actor","reversal__session__kiosk","reverses__session__kiosk")
+        qs=qs.filter(Q(tx_reference__icontains=q)|Q(wallet_reference__icontains=q)|Q(operator_reference__icontains=q)|Q(account__phone__icontains=q)|Q(actor_name__icontains=q)|Q(client_name__icontains=q)|Q(client_phone__icontains=q))
+    return qs.annotate(has_debt_payments=Exists(DebtPayment.objects.filter(operation_id=OuterRef("pk")))).select_related("session__kiosk","account__kiosk","actor","reversal__session__kiosk","reverses__session__kiosk")
 
 def summary(qs):
     # Gross entries, explicit reversals and signed movements: report period is an accounting period.

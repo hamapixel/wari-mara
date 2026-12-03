@@ -214,6 +214,8 @@ class MobileOperation(models.Model):
     cash_after = models.PositiveBigIntegerField()
     electronic_before = models.PositiveBigIntegerField()
     electronic_after = models.PositiveBigIntegerField()
+    client_name = models.CharField(max_length=120,blank=True)
+    client_phone = models.CharField(max_length=20,blank=True)
     operator_reference = models.CharField(max_length=100,blank=True)
     reason = models.CharField(max_length=300,blank=True)
     cash_entry = models.OneToOneField(CashEntry,on_delete=models.PROTECT,related_name="mobile_operation",null=True,blank=True)
@@ -239,3 +241,91 @@ class MobileOperation(models.Model):
     @staticmethod
     def format_reference(session,number):
         return f"TX-{session.kiosk.reference}-{session.business_date:%Y%m%d}{session.reference_suffix}-{number:04d}"
+
+
+class FundingMovement(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    organization = models.ForeignKey(Organization,on_delete=models.PROTECT,related_name="funding_movements")
+    source_kiosk = models.ForeignKey(Kiosk,on_delete=models.PROTECT,related_name="funding_sent")
+    destination_kiosk = models.ForeignKey(Kiosk,on_delete=models.PROTECT,related_name="funding_received")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    request_id = models.UUIDField()
+    kind = models.CharField(max_length=24,choices=[("cash_supply","Apport d’espèces"),("electronic_supply","Achat de solde électronique"),("electronic_grant","Alimentation électronique du patron"),("cash_exchange","Conversion en espèces"),("cash_transfer","Transfert d’espèces"),("electronic_transfer","Transfert électronique")])
+    amount = models.PositiveBigIntegerField()
+    reason = models.CharField(max_length=300)
+    external_reference = models.CharField(max_length=100,blank=True)
+    source_account = models.ForeignKey(MobileMoneyAccount,on_delete=models.PROTECT,related_name="funding_debits",null=True,blank=True)
+    destination_account = models.ForeignKey(MobileMoneyAccount,on_delete=models.PROTECT,related_name="funding_credits",null=True,blank=True)
+    source_entry = models.OneToOneField(CashEntry,on_delete=models.PROTECT,related_name="funding_debit",null=True,blank=True)
+    destination_entry = models.OneToOneField(CashEntry,on_delete=models.PROTECT,related_name="funding_credit",null=True,blank=True)
+    balances = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at","-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization","request_id"],name="funding_unique_request"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0,amount__lte=999999999999),name="funding_amount_range"),
+            models.CheckConstraint(condition=(
+                models.Q(kind="electronic_grant",source_account__isnull=True,destination_account__isnull=False,source_entry__isnull=True,destination_entry__isnull=True)|
+                models.Q(kind="cash_supply",source_account__isnull=True,destination_account__isnull=True,source_entry__isnull=True,destination_entry__isnull=False)|
+                models.Q(kind="electronic_supply",source_account__isnull=True,destination_account__isnull=False,source_entry__isnull=False,destination_entry__isnull=True)|
+                models.Q(kind="cash_exchange",source_account__isnull=False,destination_account__isnull=True,source_entry__isnull=True,destination_entry__isnull=False)|
+                models.Q(kind="cash_transfer",source_account__isnull=True,destination_account__isnull=True,source_entry__isnull=False,destination_entry__isnull=False)|
+                models.Q(kind="electronic_transfer",source_account__isnull=False,destination_account__isnull=False,source_entry__isnull=True,destination_entry__isnull=True)
+            ),name="funding_kind_legs"),
+        ]
+
+    @property
+    def reference(self):
+        return "RF-"+self.pk.hex.upper()
+
+
+class DebtPayment(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    operation = models.ForeignKey(MobileOperation,on_delete=models.PROTECT,related_name="debt_payments")
+    entry = models.OneToOneField(CashEntry,on_delete=models.PROTECT,related_name="debt_payment")
+    request_id = models.UUIDField(unique=True)
+    amount = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at","-id"]
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0,amount__lte=999999999999),name="debt_payment_amount")]
+
+
+class OwnerSupply(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    kiosk = models.ForeignKey(Kiosk,on_delete=models.PROTECT,related_name="owner_supplies")
+    account = models.ForeignKey(MobileMoneyAccount,on_delete=models.PROTECT,null=True,blank=True)
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name="owner_supplies_sent")
+    receiver = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,null=True,blank=True,related_name="owner_supplies_received")
+    request_id = models.UUIDField(unique=True)
+    amount = models.PositiveBigIntegerField()
+    reason = models.CharField(max_length=300,blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    received_at = models.DateTimeField(null=True,blank=True)
+    movement = models.OneToOneField(FundingMovement,on_delete=models.PROTECT,null=True,blank=True)
+    cancelled_at = models.DateTimeField(null=True,blank=True)
+    cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,null=True,blank=True,related_name="owner_supplies_cancelled")
+    cancellation_reason = models.CharField(max_length=300,blank=True)
+
+    class Meta:
+        ordering = ["-created_at","-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0,amount__lte=999999999999),name="owner_supply_amount"),
+            models.CheckConstraint(condition=models.Q(receiver__isnull=True,received_at__isnull=True,movement__isnull=True)|models.Q(receiver__isnull=False,received_at__isnull=False,movement__isnull=False),name="owner_supply_receipt"),
+            models.CheckConstraint(condition=models.Q(cancelled_at__isnull=True,cancelled_by__isnull=True,cancellation_reason="")|(models.Q(cancelled_at__isnull=False,cancelled_by__isnull=False,received_at__isnull=True)&~models.Q(cancellation_reason="")),name="owner_supply_cancel"),
+        ]
+
+    @property
+    def reference(self):
+        return "AP-"+self.pk.hex.upper()
+
+
+class DebtPaymentCorrection(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    payment = models.OneToOneField(DebtPayment,on_delete=models.PROTECT,related_name="correction")
+    entry = models.OneToOneField(CashEntry,on_delete=models.PROTECT,related_name="debt_correction")
+    reason = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)

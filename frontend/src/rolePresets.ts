@@ -1,5 +1,5 @@
 // Explicit templates: never expand an existing role without the founder's confirmation.
-const cashier=['kiosks.read','cash.read','cash.open','cash.close','deposit.create','withdrawal.create']
+const cashier=['kiosks.read','cash.read','cash.open','cash.close','deposit.create','withdrawal.create','debt.collect','funding.receive']
 export const rolePresets=[
  {name:'Caissier',description:'Ouverture, clôture, dépôts et retraits clients.',permissions:cashier},
  {name:'Responsable de kiosque',description:'Caisse, fonds, commissions, rapports et contrôle des écarts des autres agents.',permissions:[...cashier,'cash.move','commission.create','reports.read','reports.export','reconciliation.approve']},

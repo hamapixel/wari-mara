@@ -170,3 +170,16 @@ def test_employee_phone_ambiguity_requires_wm_and_never_authenticates_founder(cl
     assert post(b,"login",{"phone":"70111111","password":creds["temporary_password"],"login_mode":"employee"}).status_code==401
     assert post(b,"login",{"phone":owner.username,"password":DATA["password"],"login_mode":"employee"}).status_code==401
     assert login(b,creds).status_code==200
+
+
+def test_employee_personal_password_eight_characters_preserves_validators(client):
+    _,org,_=ready(client)
+    role=create_role(client,org,["kiosks.read"])
+    k=create(client,org,"Principal")
+    creds=provision(client,org,role,k)
+    b=Client()
+    assert login(b,creds).status_code==200
+    for weak in ("Ab!1234","12345678","password"):
+        assert personal(b,creds,weak).status_code==400
+    assert personal(b,creds,"Q7!zR4#v").status_code==200
+    assert login(Client(),creds,"Q7!zR4#v").status_code==200

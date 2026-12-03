@@ -130,3 +130,5 @@ main{max-width:1080px;margin:0 auto;padding:16px 14px 104px;display:grid;gap:16p
   .transaction{gap:7px;font-size:12px}
   .nav button{font-size:10px}
 }
+
+@media screen and (max-width:600px){.shell main,.shell main>* , .dashboard-grid,.balance-group,.summary-group,.panel,.hero>div{min-width:0;max-width:100%}.operator strong,.metric strong,.transaction strong{overflow-wrap:anywhere}.operator .currency{white-space:normal}.nav button{min-width:0;white-space:normal;overflow-wrap:anywhere}.header-actions{flex-shrink:0}}
