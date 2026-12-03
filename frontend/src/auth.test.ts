@@ -24,3 +24,6 @@ describe('Accès direct à l’espace professionnel',()=>{
     expect(opensProfessionalSpace({...founder,kind:'employee',phone_verified:false,mfa_enabled:false,must_change_password:false})).toBe(true)
   })
 })
+
+import {normalizeEmployeeLogin} from './auth'
+it('accepte le téléphone malien ou le code professionnel WM',()=>{expect(normalizeEmployeeLogin('70 11 11 11')).toBe('+22370111111');expect(normalizeEmployeeLogin('wm-a123456789')).toBe('WM-A123456789');expect(()=>normalizeEmployeeLogin('EMP-0001')).toThrow()})

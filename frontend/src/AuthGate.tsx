@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, ArrowLeftRight, Banknote, CheckCircle2, Clock3, Eye, EyeOff, Info, LoaderCircle, LockKeyhole, LogOut, ShieldCheck, Store, UserRound, Wallet, CircleAlert } from 'lucide-react'
 import { App } from './App'
-import { AuthError, fetchSession, normalizePhone, submitAuth, opensProfessionalSpace, completedFounderSecurity } from './auth'
+import { AuthError, fetchSession, normalizePhone,normalizeEmployeeLogin, submitAuth, opensProfessionalSpace, completedFounderSecurity } from './auth'
 import { SecurityPanel, RecoveryPanel } from './SecurityPanel'
 import { OrganizationPanel } from './OrganizationPanel'
 import { EmployeePassword } from './ManagedEmployee'
@@ -52,10 +52,10 @@ export function AuthGate() {
     setError('');setMessage('');setBusy(true);submitting.current=true
     try {
       const raw=String(form.get('phone')??'').trim()
-      const phone=screen==='login'&&employeeLogin?raw.toUpperCase():normalizePhone(raw)
-      if(screen==='login'&&employeeLogin&&!/^WM-[0-9A-F]{10}$/.test(phone))throw new Error('Saisissez votre identifiant professionnel WM-… .')
+      const phone=screen==='login'&&employeeLogin?normalizeEmployeeLogin(raw):normalizePhone(raw)
       const password=String(form.get('password')??'')
       const data: Record<string,string> = {phone,password}
+      if(screen==='login')data.login_mode=employeeLogin?'employee':'founder'
       if(needMfa && screen==='login') data.otp=String(form.get('otp')??'')
       if(screen==='register') {
         if(password.length<12) throw new Error('Le mot de passe doit contenir au moins 12 caractères.')
@@ -117,11 +117,11 @@ export function AuthGate() {
         <label>Nom de l'activité<input name="activity_name" autoComplete="organization" required maxLength={120} disabled={busy} placeholder="Mon kiosque"/></label>
       </>}
       {!registration&&<div className="employee-login-options"><button type="button" aria-pressed={!employeeLogin} disabled={busy} onClick={()=>{setEmployeeLogin(false);setError('');setNeedMfa(false)}}>Fondateur / indépendant</button><button type="button" aria-pressed={employeeLogin} disabled={busy} onClick={()=>{setEmployeeLogin(true);setError('');setNeedMfa(false)}}>Employé</button></div>}
-      {!registration&&employeeLogin?<label>Identifiant professionnel<input key="employee" name="phone" required maxLength={13} autoComplete="username" disabled={busy} placeholder="WM-XXXXXXXXXX" autoCapitalize="characters"/></label>:<div className="auth-field"><label htmlFor="auth-phone">Numéro de téléphone</label><div className="auth-phone"><span aria-hidden="true"><span className="mali-flag"/>+223</span><input id="auth-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel-national" required maxLength={24} disabled={busy} placeholder="70 00 00 00"/></div></div>}
+      {!registration&&employeeLogin?<label>Téléphone ou identifiant professionnel<input key="employee" name="phone" required maxLength={40} autoComplete="username" disabled={busy} placeholder="70 00 00 00 ou WM-…" autoCapitalize="characters"/></label>:<div className="auth-field"><label htmlFor="auth-phone">Numéro de téléphone</label><div className="auth-phone"><span aria-hidden="true"><span className="mali-flag"/>+223</span><input id="auth-phone" name="phone" type="tel" inputMode="tel" autoComplete="tel-national" required maxLength={24} disabled={busy} placeholder="70 00 00 00"/></div></div>}
       {registration&&<label>Adresse e-mail <span className="optional">(facultatif)</span><input name="email" type="email" autoComplete="email" maxLength={254} disabled={busy} placeholder="exemple@email.com"/></label>}
       <div className="auth-field"><label htmlFor="auth-password">Mot de passe</label><div className="auth-password"><input id="auth-password" name="password" type={showPassword?'text':'password'} autoComplete={registration?'new-password':'current-password'} required maxLength={128} minLength={registration?12:undefined} disabled={busy} placeholder={registration?'12 caractères minimum':'Votre mot de passe'}/><button type="button" disabled={busy} aria-label={showPassword?'Masquer le mot de passe':'Afficher le mot de passe'} onClick={()=>setShowPassword(v=>!v)}>{showPassword?<EyeOff size={19}/>:<Eye size={19}/>}</button></div></div>
       {registration?<label>Confirmer le mot de passe<input name="confirmation" type={showPassword?'text':'password'} autoComplete="new-password" required maxLength={128} disabled={busy} placeholder="Répétez votre mot de passe"/></label>:<button type="button" className="auth-forgot" onClick={()=>navigate('help')} disabled={busy||employeeLogin}>Mot de passe oublié ?</button>}
-      {!registration&&employeeLogin&&<p className="auth-caption">Identifiants fournis par votre responsable. Mot de passe oublié : contactez-le.</p>}
+      {!registration&&employeeLogin&&<p className="auth-caption">Connectez-vous avec votre téléphone ou votre identifiant WM fourni par votre responsable. Si le numéro est partagé, utilisez WM. Mot de passe oublié : contactez votre responsable.</p>}
       {!registration&&needMfa&&<label>Code de double authentification<input name="otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={busy} placeholder="000000"/></label>}
       <button className="auth-primary" type="submit" disabled={busy}>{busy?<><LoaderCircle className="auth-spin" size={19}/> {registration?'Création…':'Connexion…'}</>:<>{registration?'Créer mon compte':'Se connecter'} <ArrowRight size={19}/></>}</button>
     </form>
