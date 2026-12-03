@@ -11,6 +11,8 @@ CATALOG = {
     "cash.close": "Clôturer une caisse",
     "cash.move": "Enregistrer une entrée ou sortie d’espèces",
     "deposit.create": "Enregistrer un dépôt",
+    "debt.collect": "Encaisser les dettes clients",
+    "funding.receive": "Confirmer les fonds reçus du patron",
     "withdrawal.create": "Enregistrer un retrait",
     "expense.create": "Enregistrer une dépense",
     "commission.create": "Enregistrer une commission",
