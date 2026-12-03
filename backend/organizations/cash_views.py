@@ -47,7 +47,7 @@ def solo_founder(member):
 
 def serialize(row,request,member):
     incoming,outgoing,expected=totals(row)
-    funds=row.entries.filter(mobile_operation__isnull=True,funding_debit__isnull=True,funding_credit__isnull=True,debt_payment__isnull=True).aggregate(added=Sum("amount",filter=Q(direction="in")),removed=Sum("amount",filter=Q(direction="out")))
+    funds=row.entries.filter(mobile_operation__isnull=True,funding_debit__isnull=True,funding_credit__isnull=True,debt_payment__isnull=True,debt_correction__isnull=True).aggregate(added=Sum("amount",filter=Q(direction="in")),removed=Sum("amount",filter=Q(direction="out")))
     rights=permissions(member)
     own=row.opened_by_id==request.user.pk
     operator=own or is_founder(member)
@@ -224,8 +224,8 @@ def entries(request,data,org,member,kiosk_id,session_id):
     except PermissionDenied:return error("Accès refusé.",403)
     row=find_session(k,session_id)
     if not row:return error("Caisse introuvable.",404)
-    p,meta=page(request,row.entries.select_related("actor","mobile_operation","funding_debit","funding_credit","debt_payment"))
-    return JsonResponse({**meta,"items":[{"id":str(e.pk),"direction":e.direction,"source":e.mobile_operation.kind if hasattr(e,"mobile_operation") else e.funding_debit.kind if hasattr(e,"funding_debit") else e.funding_credit.kind if hasattr(e,"funding_credit") else "debt_payment" if hasattr(e,"debt_payment") else "funds","amount":e.amount,"reason":e.reason,"actor":name(e.actor),"date":e.created_at.isoformat()} for e in p.object_list]})
+    p,meta=page(request,row.entries.select_related("actor","mobile_operation","funding_debit","funding_credit","debt_payment","debt_correction"))
+    return JsonResponse({**meta,"items":[{"id":str(e.pk),"direction":e.direction,"source":e.mobile_operation.kind if hasattr(e,"mobile_operation") else e.funding_debit.kind if hasattr(e,"funding_debit") else e.funding_credit.kind if hasattr(e,"funding_credit") else "debt_payment" if hasattr(e,"debt_payment") else "debt_correction" if hasattr(e,"debt_correction") else "funds","amount":e.amount,"reason":e.reason,"actor":name(e.actor),"date":e.created_at.isoformat()} for e in p.object_list]})
 
 @endpoint("GET",scoped=True,permission="reports.export")
 def report(request,data,org,member,kiosk_id,session_id):

@@ -1,6 +1,14 @@
 from django.urls import path
 from . import views, kiosk_views, employee_views, mobile_money_views, cash_views, mobile_operation_views, funding_views, client_views
 urlpatterns = [
+    path("<uuid:org_id>/clients/",client_views.global_clients),
+    path("<uuid:org_id>/clients/report/",client_views.client_report),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/clients/",client_views.clients),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/clients/history/",client_views.client_history),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/cashier-summary/",client_views.cashier_summary),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/debts/<uuid:operation_id>/payments/",client_views.payment_history),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/debt-payments/<uuid:payment_id>/correct/",client_views.correct_payment),
+    path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/owner-supplies/<uuid:supply_id>/cancel/",client_views.supply_cancel),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/debts/",client_views.debts),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/debts/<uuid:operation_id>/pay/",client_views.pay),
     path("<uuid:org_id>/kiosks/<uuid:kiosk_id>/owner-supplies/",client_views.supplies),

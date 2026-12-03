@@ -306,14 +306,26 @@ class OwnerSupply(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     received_at = models.DateTimeField(null=True,blank=True)
     movement = models.OneToOneField(FundingMovement,on_delete=models.PROTECT,null=True,blank=True)
+    cancelled_at = models.DateTimeField(null=True,blank=True)
+    cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,null=True,blank=True,related_name="owner_supplies_cancelled")
+    cancellation_reason = models.CharField(max_length=300,blank=True)
 
     class Meta:
         ordering = ["-created_at","-id"]
         constraints = [
             models.CheckConstraint(condition=models.Q(amount__gt=0,amount__lte=999999999999),name="owner_supply_amount"),
             models.CheckConstraint(condition=models.Q(receiver__isnull=True,received_at__isnull=True,movement__isnull=True)|models.Q(receiver__isnull=False,received_at__isnull=False,movement__isnull=False),name="owner_supply_receipt"),
+            models.CheckConstraint(condition=models.Q(cancelled_at__isnull=True,cancelled_by__isnull=True,cancellation_reason="")|(models.Q(cancelled_at__isnull=False,cancelled_by__isnull=False,received_at__isnull=True)&~models.Q(cancellation_reason="")),name="owner_supply_cancel"),
         ]
 
     @property
     def reference(self):
         return "AP-"+self.pk.hex.upper()
+
+
+class DebtPaymentCorrection(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    payment = models.OneToOneField(DebtPayment,on_delete=models.PROTECT,related_name="correction")
+    entry = models.OneToOneField(CashEntry,on_delete=models.PROTECT,related_name="debt_correction")
+    reason = models.CharField(max_length=300)
+    created_at = models.DateTimeField(auto_now_add=True)
