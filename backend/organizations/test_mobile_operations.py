@@ -214,3 +214,33 @@ def test_optional_reference_keeps_internal_ids_and_duplicate_request_protection(
     assert second.status_code==201,second.content
     assert second.json()["operation"]["reference"]!=r.json()["operation"]["reference"]
     assert MobileOperation.objects.count()==2
+
+
+def test_operations_after_midnight_use_actual_date_and_distinguish_manual_funds(client):
+    from datetime import timedelta,datetime,time
+    from zoneinfo import ZoneInfo
+    from .cash_views import business_day
+    from .models import CashSession
+    org,k,a,row=prepare(client)
+    first=send(client,txpath(org,k,"deposit/"),body(a,row,10000,"DAY-1")).json()["operation"]
+    today=business_day()
+    yesterday=today-timedelta(days=1)
+    midnight=datetime.combine(today,time.min,tzinfo=ZoneInfo("Africa/Bamako"))
+    CashSession.objects.filter(pk=row["id"]).update(business_date=yesterday,opened_at=midnight-timedelta(hours=2))
+    MobileOperation.objects.filter(pk=first["id"]).update(created_at=midnight-timedelta(hours=1))
+    CashEntry.objects.filter(session_id=row["id"]).update(created_at=midnight-timedelta(hours=1))
+    current=session(client,org,k)
+    assert current["stale"] and current["can_operate"]
+    r=send(client,txpath(org,k,"withdrawal/"),body(a,current,5000,"DAY-2"))
+    assert r.status_code==201,r.content
+    r=mutate(client,org,k,session(client,org,k),"move",direction="in",amount=1000,reason="Apport physique")
+    assert r.status_code==201,r.content
+    current=r.json()["session"]
+    assert current["funds_added"]==1000 and current["funds_removed"]==0 and current["incoming"]==11000
+    entries=client.get(BASE+path(org,k,row["id"]+"/entries/")).json()["items"]
+    assert {e["source"] for e in entries}=={"deposit","withdrawal","funds"}
+    for day,kind in ((yesterday,"deposit"),(today,"withdrawal")):
+        params={"start":day.isoformat(),"end":day.isoformat()}
+        data=client.get(BASE+txpath(org,k),params).json()
+        assert data["total"]==1 and data["items"][0]["kind"]==kind
+        assert client.get(BASE+txpath(org,k,"report/"),params).json()["summary"]["count"]==1

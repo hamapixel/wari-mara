@@ -281,3 +281,33 @@ def test_independent_with_employee_cannot_self_acknowledge(client):
     closed=mutate(client,org,k,row,"close",counts={},reason="Manque constaté").json()["session"]
     assert not closed["can_acknowledge"]
     assert mutate(client,org,k,closed,"acknowledge",reason="Auto validation").status_code==403
+
+
+def test_daily_report_splits_cash_at_midnight_without_inventing_closure(client):
+    from datetime import datetime,time
+    from zoneinfo import ZoneInfo
+    _,org,_=ready(client)
+    k=create(client,org,"Principal")
+    row=open_row(client,org,k,100000)
+    first=mutate(client,org,k,row,"move",direction="in",amount=20000,reason="Apport veille")
+    row=first.json()["session"]
+    second=mutate(client,org,k,row,"move",direction="out",amount=5000,reason="Retrait aujourd’hui")
+    assert second.status_code==201,second.content
+    row=second.json()["session"]
+    today=business_day()
+    midnight=datetime.combine(today,time.min,tzinfo=ZoneInfo("Africa/Bamako"))
+    yesterday=today-timedelta(days=1)
+    CashSession.objects.filter(pk=row["id"]).update(business_date=yesterday,opened_at=midnight-timedelta(hours=2))
+    CashEntry.objects.filter(session_id=row["id"],direction="in").update(created_at=midnight-timedelta(hours=1))
+    url=BASE+path(org,k,"daily-report/")
+    before=client.get(url,{"date":yesterday.isoformat()}).json()["summary"]
+    assert before["first_opening"]==100000 and before["incoming"]==20000 and before["outgoing"]==0
+    assert before["has_open"] and before["ending_balance"]==120000 and before["last_counted"] is None
+    after=client.get(url,{"date":today.isoformat()}).json()["summary"]
+    assert after["first_opening"]==120000 and after["incoming"]==0 and after["outgoing"]==5000
+    assert after["has_open"] and after["ending_balance"]==115000
+    closed=mutate(client,org,k,row,"close",counts={"note_10000":11,"note_5000":1})
+    assert closed.status_code==200,closed.content
+    after=client.get(url,{"date":today.isoformat()}).json()["summary"]
+    assert not after["has_open"] and after["last_counted"]==115000
+    assert client.get(url,{"date":yesterday.isoformat()}).json()["summary"]["last_counted"] is None

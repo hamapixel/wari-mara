@@ -47,6 +47,7 @@ def solo_founder(member):
 
 def serialize(row,request,member):
     incoming,outgoing,expected=totals(row)
+    funds=row.entries.filter(mobile_operation__isnull=True).aggregate(added=Sum("amount",filter=Q(direction="in")),removed=Sum("amount",filter=Q(direction="out")))
     rights=permissions(member)
     own=row.opened_by_id==request.user.pk
     operator=own or is_founder(member)
@@ -57,7 +58,7 @@ def serialize(row,request,member):
             "kiosk_name":row.kiosk.name,"kiosk_reference":row.kiosk.reference,
             "opening_amount":row.opening_amount,"opening_note":row.opening_note,
             "opened_by":name(row.opened_by),"opened_at":row.opened_at.isoformat(),
-            "incoming":safe(incoming),"outgoing":safe(outgoing),"expected":row.expected_close if closed else expected,
+            "incoming":safe(incoming),"outgoing":safe(outgoing),"funds_added":safe(funds["added"] or 0),"funds_removed":safe(funds["removed"] or 0),"expected":row.expected_close if closed else expected,
             "counted":row.counted_close,"difference":difference,"counts":row.closing_counts if closed else {},
             "closing_note":row.closing_note,"closed_by":name(row.closed_by),
             "closed_at":row.closed_at.isoformat() if closed else None,

@@ -26,3 +26,5 @@ describe('Réouverture P09',()=>{
 
 import {cashEntryLabel} from './cash'
 it('distingue fonds et opérations clients dans le journal',()=>{expect(cashEntryLabel('in','funds')).toBe('Ajout de fonds');expect(cashEntryLabel('out','funds')).toBe('Retrait de fonds');expect(cashEntryLabel('in','deposit')).toBe('Dépôt client');expect(cashEntryLabel('out','withdrawal')).toBe('Retrait client')})
+
+it('distingue une reconnaissance personnelle d’un contrôle indépendant dans le rapport',()=>{const html=renderToStaticMarkup(createElement(CashReportDocument,{report:{organization:'BT Cash',entry_count:2,session:{...row,status:'acknowledged',self_acknowledged:true,approved_at:row.closed_at,approved_by:'Agent Test',approval_note:'Écart reconnu'}}}));expect(html).toContain('Reconnaissance personnelle (non indépendante)');expect(html).toContain('Écart reconnu personnellement')})
